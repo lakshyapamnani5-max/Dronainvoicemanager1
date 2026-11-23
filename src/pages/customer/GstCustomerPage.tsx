@@ -16,9 +16,10 @@ import { cachedRead, customersApi, gstinApi } from '../../lib/api';
 import {
   GSTIN_REGEX,
   INDIAN_STATES,
-  getStateByCode,
+  formatGstinLookupAddress,
   getStateFromGstin,
   isValidGstinChecksum,
+  resolveIndianStateFromGstin,
 } from '../../shared/indianStates';
 import type { Customer, GstinLookupResponse } from '../../shared/types';
 import { Button } from '../../components/ui/button';
@@ -27,48 +28,11 @@ import { Input, Label, Select, Textarea } from '../../components/ui/input';
 import { useToast } from '../../components/ui/toast';
 
 function formatAddressFromLookup(data: GstinLookupResponse['data']): string {
-  const rawAddr = (data.address || '').trim();
-  const pin = (data.pincode || data.address_details?.pincode || '').trim();
-
-  if (rawAddr) {
-    if (pin && !rawAddr.includes(pin)) {
-      return `${rawAddr}, ${pin}`;
-    }
-    return rawAddr;
-  }
-
-  const d = data.address_details;
-  if (!d) return '';
-  const parts = [
-    d.building_number,
-    d.building_name,
-    d.floor,
-    d.street,
-    d.locality,
-    d.landmark,
-    d.city || d.district,
-    d.state,
-    pin,
-  ]
-    .map((p) => (p || '').trim())
-    .filter(Boolean);
-  return parts.join(', ');
+  return formatGstinLookupAddress(data);
 }
 
 function resolveIndianState(gstin: string, data: GstinLookupResponse['data']): string {
-  if (data.state_code) {
-    const byCode = getStateByCode(data.state_code);
-    if (byCode) return byCode;
-  }
-  const byGstin = getStateFromGstin(gstin);
-  if (byGstin) return byGstin;
-
-  const addrState = (data.address_details?.state || '').trim().toLowerCase();
-  if (addrState) {
-    const found = INDIAN_STATES.find((s) => s.name.toLowerCase() === addrState);
-    if (found) return found.name;
-  }
-  return 'Maharashtra';
+  return resolveIndianStateFromGstin(gstin, data, 'Maharashtra');
 }
 
 function buildGstNotesSummary(data: GstinLookupResponse['data']): string {

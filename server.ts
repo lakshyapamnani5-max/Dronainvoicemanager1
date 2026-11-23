@@ -28,10 +28,27 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: !hmrDisabled,
+        hmr: hmrDisabled ? false : { server: httpServer },
         ws: hmrDisabled ? false : { server: httpServer },
       },
       appType: 'spa',
+      plugins: hmrDisabled
+        ? [
+            {
+              name: 'disable-hmr-websocket',
+              enforce: 'post',
+              transform(code, id) {
+                if (id.replace(/\\/g, '/').endsWith('/vite/dist/client/client.mjs')) {
+                  return code.replace(
+                    /const transport = normalizeModuleRunnerTransport\([\s\S]*?\}\)\(\)\);/,
+                    'const transport = { async connect() {}, async disconnect() {}, async send() {}, async invoke() {} };'
+                  );
+                }
+                return null;
+              },
+            },
+          ]
+        : [],
     });
     app.use(vite.middlewares);
   } else if (fs.existsSync(distDir)) {

@@ -1,9 +1,14 @@
 import * as React from 'react';
 import { Archive, ArchiveRestore, Edit2, Eye, Plus, Search, ShieldCheck, Users } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { cachedRead, customersApi } from '../../lib/api';
+import { cachedRead, customersApi, gstinApi } from '../../lib/api';
 import { formatINR } from '../../shared/gstCalculator';
-import { INDIAN_STATES, getStateFromGstin } from '../../shared/indianStates';
+import {
+  INDIAN_STATES,
+  formatGstinLookupAddress,
+  getStateFromGstin,
+  resolveIndianStateFromGstin,
+} from '../../shared/indianStates';
 import type { Customer, Invoice, Payment, Quotation } from '../../shared/types';
 import { formatDate } from '../../lib/utils';
 import { EmptyState } from '../../components/AppShell';
@@ -17,7 +22,7 @@ import { useToast } from '../../components/ui/toast';
 import { GstCustomerLookupView } from './GstCustomerPage';
 
 export function CustomersPage({ navigate }: { navigate: (path: string) => void }) {
-  const { session } = useAuth();
+  const { session, refreshSession } = useAuth();
   const tenantUid = session?.effectiveUser.uid;
   const isGstBusiness = session?.businessProfile?.defaultIsGst !== false;
   const { notify } = useToast();
@@ -40,6 +45,7 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
   const [modalOpen, setModalOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Customer | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [fetchingGstin, setFetchingGstin] = React.useState(false);
 
   const [form, setForm] = React.useState({
     name: '',
@@ -151,6 +157,45 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
       notify('error', err instanceof Error ? err.message : 'Failed to save customer');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleFetchCustomerGstin = async () => {
+    const clean = form.gstin.trim().toUpperCase();
+    if (!clean) {
+      notify('error', 'Enter a 15-character GSTIN first');
+      return;
+    }
+    setFetchingGstin(true);
+    try {
+      const { result, fromCache } = await gstinApi.lookup(clean);
+      const d = result.data;
+      const tradeName = (d.trade_name || '').trim();
+      const legalName = (d.legal_name || '').trim();
+      const derivedState = resolveIndianStateFromGstin(clean, d, form.state);
+      const resolvedAddress = formatGstinLookupAddress(d);
+      setForm((prev) => ({
+        ...prev,
+        gstin: clean,
+        companyName: tradeName || legalName || prev.companyName,
+        name: legalName || tradeName || prev.name,
+        billingAddress: resolvedAddress || prev.billingAddress,
+        state: derivedState,
+        notes: prev.notes || (d.status ? `GST Status: ${d.status}` : ''),
+      }));
+      if (!fromCache) {
+        void refreshSession();
+      }
+      notify(
+        'success',
+        fromCache
+          ? 'Filled customer details from cached GSTIN record'
+          : 'Fetched customer details from GSTN'
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to fetch GSTIN details');
+    } finally {
+      setFetchingGstin(false);
     }
   };
 
@@ -494,20 +539,34 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>{isGstBusiness ? 'GSTIN' : 'GSTIN (Optional — Non-GST Workspace)'}</Label>
-              <Input
-                value={form.gstin}
-                onChange={(e) => {
-                  const val = e.target.value.toUpperCase();
-                  const derived = getStateFromGstin(val);
-                  setForm({
-                    ...form,
-                    gstin: val,
-                    state: derived || form.state,
-                  });
-                }}
-                placeholder="15-digit GSTIN"
-                className="font-mono uppercase"
-              />
+              <div className="flex gap-2">
+                <Input
+                  value={form.gstin}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\s+/g, '').toUpperCase().slice(0, 15);
+                    const derived = getStateFromGstin(val);
+                    setForm({
+                      ...form,
+                      gstin: val,
+                      state: derived || form.state,
+                    });
+                  }}
+                  maxLength={15}
+                  placeholder="15-digit GSTIN"
+                  className="font-mono uppercase flex-1"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={fetchingGstin || !form.gstin.trim()}
+                  onClick={handleFetchCustomerGstin}
+                  className="h-9 shrink-0 px-2.5 text-xs"
+                >
+                  <Search className="h-3.5 w-3.5 text-[#F57C00]" />
+                  {fetchingGstin ? 'Fetching...' : 'Fetch GST'}
+                </Button>
+              </div>
             </div>
             <div className="space-y-1">
               <Label>State</Label>

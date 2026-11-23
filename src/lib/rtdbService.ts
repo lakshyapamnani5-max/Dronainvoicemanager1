@@ -1839,16 +1839,27 @@ async function resolveCurrentAuthContext(forceRefresh = false): Promise<{
 
     let businessProfile: BusinessProfile | null = null;
     if (effectiveUser.role === 'business') {
+      const [profSnap, metaUsedSnap] = await Promise.all([
+        hasPendingSyncForProfile(effectiveUser.uid)
+          ? Promise.resolve(null)
+          : get(ref(rtdb, `businessProfiles/${effectiveUser.uid}`)).catch(() => null),
+        get(ref(rtdb, `tenants/${effectiveUser.uid}/_meta/gstinCreditsUsed`)).catch(() => null),
+      ]);
       if (hasPendingSyncForProfile(effectiveUser.uid)) {
         businessProfile = getTenantEntry(effectiveUser.uid).profile || null;
+      } else if (profSnap && profSnap.exists()) {
+        businessProfile = normalizeBusinessProfile(
+          effectiveUser.uid,
+          profSnap.val() as Record<string, unknown>
+        );
       }
-      if (!businessProfile) {
-        const profSnap = await get(ref(rtdb, `businessProfiles/${effectiveUser.uid}`));
-        if (profSnap.exists()) {
-          businessProfile = normalizeBusinessProfile(
-            effectiveUser.uid,
-            profSnap.val() as Record<string, unknown>
-          );
+      if (metaUsedSnap && metaUsedSnap.exists()) {
+        const metaUsed = Math.max(0, Math.floor(Number(metaUsedSnap.val() ?? 0)));
+        if (metaUsed > effectiveUser.gstinCreditsUsed) {
+          effectiveUser = { ...effectiveUser, gstinCreditsUsed: metaUsed };
+          if (actorUser.uid === effectiveUser.uid) {
+            actorUser.gstinCreditsUsed = metaUsed;
+          }
         }
       }
     }
@@ -6371,6 +6382,9 @@ export const rtdbService = {
       updatedAt: now,
     });
     if (updated.role === 'business') {
+      await update(ref(rtdb, `tenants/${uid}/_meta`), {
+        gstinCreditsUsed: updated.gstinCreditsUsed,
+      }).catch(() => {});
       await enforceMaxLoginsForUser(uid, updated.maxLogins);
     }
     invalidateAdminSlices(['users', 'activityLogs']);
@@ -6810,12 +6824,20 @@ export const rtdbService = {
       return { remaining: 999999, total: 999999, used: 0 };
     }
     const targetUid = ctx.effectiveUser.uid;
-    const snap = await get(ref(rtdb, `users/${targetUid}`));
-    const user = snap.exists()
-      ? normalizeUserRecord(targetUid, snap.val() as Record<string, unknown>)
-      : ctx.effectiveUser;
+    const [userSnap, metaUsedSnap] = await Promise.all([
+      get(ref(rtdb, `users/${targetUid}`)).catch(() => null),
+      get(ref(rtdb, `tenants/${targetUid}/_meta/gstinCreditsUsed`)).catch(() => null),
+    ]);
+    const user =
+      userSnap && userSnap.exists()
+        ? normalizeUserRecord(targetUid, userSnap.val() as Record<string, unknown>)
+        : ctx.effectiveUser;
+    const metaUsed =
+      metaUsedSnap && metaUsedSnap.exists()
+        ? Math.max(0, Math.floor(Number(metaUsedSnap.val() ?? 0)))
+        : 0;
     const total = Math.max(0, Math.floor(user.gstinCredits));
-    const used = Math.max(0, Math.floor(user.gstinCreditsUsed));
+    const used = Math.max(Math.floor(user.gstinCreditsUsed), metaUsed);
     const remaining = Math.max(0, total - used);
     if (remaining <= 0) {
       throw new Error(
@@ -6838,34 +6860,55 @@ export const rtdbService = {
     const userRef = ref(rtdb, `users/${targetUid}`);
     const now = new Date().toISOString();
 
-    const txRes = await runTransaction(userRef, (current) => {
-      if (!current || typeof current !== 'object') return current;
-      const rec = current as Record<string, unknown>;
-      const total = Math.max(0, Math.floor(Number(rec.gstinCredits ?? 10)));
-      const used = Math.max(0, Math.floor(Number(rec.gstinCreditsUsed ?? 0)));
-      if (used >= total) {
-        return undefined; // Abort: no credits remaining
-      }
-      return {
-        ...rec,
-        gstinCreditsUsed: used + 1,
-        updatedAt: now,
-      };
-    });
-
-    if (!txRes.committed || !txRes.snapshot.exists()) {
+    const [userSnap, metaUsedSnap] = await Promise.all([
+      get(userRef).catch(() => null),
+      get(ref(rtdb, `tenants/${targetUid}/_meta/gstinCreditsUsed`)).catch(() => null),
+    ]);
+    const baseUser =
+      userSnap && userSnap.exists()
+        ? normalizeUserRecord(targetUid, userSnap.val() as Record<string, unknown>)
+        : ctx.effectiveUser;
+    const metaUsed =
+      metaUsedSnap && metaUsedSnap.exists()
+        ? Math.max(0, Math.floor(Number(metaUsedSnap.val() ?? 0)))
+        : 0;
+    const total = Math.max(0, Math.floor(baseUser.gstinCredits));
+    const used = Math.max(Math.floor(baseUser.gstinCreditsUsed), metaUsed);
+    if (used >= total) {
       throw new Error(
         'GSTIN lookup credits exhausted. Contact Drona Admin to assign more GSTIN credits.'
       );
     }
 
-    const updatedUser = normalizeUserRecord(
-      targetUid,
-      txRes.snapshot.val() as Record<string, unknown>
-    );
-    const total = updatedUser.gstinCredits;
-    const used = updatedUser.gstinCreditsUsed;
-    const remaining = Math.max(0, total - used);
+    const nextUsed = used + 1;
+    let persistedOnUser = false;
+    try {
+      await update(userRef, {
+        gstinCreditsUsed: nextUsed,
+        updatedAt: now,
+      });
+      persistedOnUser = true;
+    } catch {
+      persistedOnUser = false;
+    }
+
+    if (!persistedOnUser) {
+      try {
+        await update(ref(rtdb, `tenants/${targetUid}/_meta`), {
+          gstinCreditsUsed: nextUsed,
+          gstinCreditsUpdatedAt: now,
+        });
+      } catch {
+        // Do not block returning already-fetched GSTIN details on transient RTDB write errors
+      }
+    }
+
+    const updatedUser: UserRecord = {
+      ...baseUser,
+      gstinCreditsUsed: nextUsed,
+      updatedAt: now,
+    };
+    const remaining = Math.max(0, total - nextUsed);
 
     if (runtimeAuthSession) {
       const nextSession: AuthSessionState = {
@@ -6881,16 +6924,20 @@ export const rtdbService = {
     }
     invalidateAdminSlices(['users', 'activityLogs']);
 
-    await logActivity({
-      actor: ctx.actorUser,
-      targetTenantUid: targetUid,
-      action: 'GSTIN_CREDIT_USED',
-      entityType: 'gstin_credit',
-      entityId: gstin,
-      summary: `Used 1 GSTIN credit for ${gstin} (${remaining} of ${total} remaining)`,
-    });
+    try {
+      await logActivity({
+        actor: ctx.actorUser,
+        targetTenantUid: targetUid,
+        action: 'GSTIN_CREDIT_USED',
+        entityType: 'gstin_credit',
+        entityId: gstin,
+        summary: `Used 1 GSTIN credit for ${gstin} (${remaining} of ${total} remaining)`,
+      });
+    } catch {
+      // Never discard a completed GSTIN lookup if activity logging fails
+    }
 
-    return { remaining, total, used };
+    return { remaining, total, used: nextUsed };
   },
 
   listUserDeviceSessions: async (uid?: string): Promise<{ sessions: UserDeviceSession[] }> => {

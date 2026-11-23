@@ -24,9 +24,11 @@ import {
 import { computePurchaseTotals, formatINR } from '../../shared/gstCalculator';
 import {
   INDIAN_STATES,
+  formatGstinLookupAddress,
   getStateCode,
   getStateFromGstin,
   isValidGstinChecksum,
+  resolveIndianStateFromGstin,
 } from '../../shared/indianStates';
 import {
   clearStagedPurchaseScan,
@@ -366,16 +368,14 @@ export function PurchaseEditorPage({
     try {
       const { result, fromCache } = await gstinApi.lookup(clean);
       const d = result.data;
-      const st =
-        d.address_details?.state ||
-        getStateFromGstin(clean) ||
-        newSup.state;
+      const st = resolveIndianStateFromGstin(clean, d, newSup.state);
+      const resolvedAddress = formatGstinLookupAddress(d);
       setNewSup((prev) => ({
         ...prev,
         gstin: clean,
         companyName: d.trade_name || d.legal_name || prev.companyName,
         name: d.legal_name || d.trade_name || prev.name,
-        billingAddress: d.address || prev.billingAddress,
+        billingAddress: resolvedAddress || prev.billingAddress,
         state: st,
         stateCode: d.state_code || getStateCode(st),
       }));

@@ -103,3 +103,73 @@ export function isValidGstinChecksum(gstin: string): boolean {
   return getGstinChecksumChar(clean) === clean[14];
 }
 
+export interface GstinAddressDataLike {
+  address?: string | null;
+  pincode?: string | null;
+  state_code?: string | null;
+  address_details?: {
+    building_number?: string | null;
+    building_name?: string | null;
+    floor?: string | null;
+    street?: string | null;
+    locality?: string | null;
+    landmark?: string | null;
+    city?: string | null;
+    district?: string | null;
+    state?: string | null;
+    pincode?: string | null;
+  } | null;
+}
+
+export function formatGstinLookupAddress(data: GstinAddressDataLike): string {
+  const rawAddr = (data.address || '').trim();
+  const pin = (data.pincode || data.address_details?.pincode || '').trim();
+
+  if (rawAddr) {
+    if (pin && !rawAddr.includes(pin)) {
+      return `${rawAddr}, ${pin}`;
+    }
+    return rawAddr;
+  }
+
+  const d = data.address_details;
+  if (!d) return '';
+  const parts = [
+    d.building_number,
+    d.building_name,
+    d.floor,
+    d.street,
+    d.locality,
+    d.landmark,
+    d.city || d.district,
+    d.state,
+    pin,
+  ]
+    .map((p) => (p || '').trim())
+    .filter(Boolean);
+  return parts.join(', ');
+}
+
+export function resolveIndianStateFromGstin(
+  gstin: string,
+  data?: GstinAddressDataLike | null,
+  fallback = 'Maharashtra'
+): string {
+  if (data?.state_code) {
+    const byCode = getStateByCode(data.state_code);
+    if (byCode) return byCode;
+  }
+  const byGstin = getStateFromGstin(gstin);
+  if (byGstin) return byGstin;
+
+  const rawState = (data?.address_details?.state || '').trim().toLowerCase();
+  if (rawState) {
+    const exact = INDIAN_STATES.find((s) => s.name.toLowerCase() === rawState);
+    if (exact) return exact.name;
+    const partial = INDIAN_STATES.find(
+      (s) => rawState.includes(s.name.toLowerCase()) || s.name.toLowerCase().includes(rawState)
+    );
+    if (partial) return partial.name;
+  }
+  return fallback;
+}

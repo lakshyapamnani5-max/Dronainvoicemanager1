@@ -39,7 +39,13 @@ import {
 import { generatePurchasePdf } from '../../lib/pdfGenerator';
 import { exportToCsv, exportToExcel, formatDate } from '../../lib/utils';
 import { formatINR } from '../../shared/gstCalculator';
-import { INDIAN_STATES, getStateCode, getStateFromGstin } from '../../shared/indianStates';
+import {
+  INDIAN_STATES,
+  formatGstinLookupAddress,
+  getStateCode,
+  getStateFromGstin,
+  resolveIndianStateFromGstin,
+} from '../../shared/indianStates';
 import type {
   Purchase,
   PurchaseAnalyticsData,
@@ -402,13 +408,14 @@ export function PurchasesDashboardPage({
     try {
       const { result, fromCache } = await gstinApi.lookup(clean);
       const d = result.data;
-      const derivedState = d.address_details?.state || getStateFromGstin(clean) || supForm.state;
+      const derivedState = resolveIndianStateFromGstin(clean, d, supForm.state);
+      const resolvedAddress = formatGstinLookupAddress(d);
       setSupForm((prev) => ({
         ...prev,
         gstin: clean,
         companyName: d.trade_name || d.legal_name || prev.companyName,
         name: d.legal_name || d.trade_name || prev.name,
-        billingAddress: d.address || prev.billingAddress,
+        billingAddress: resolvedAddress || prev.billingAddress,
         state: derivedState,
         stateCode: d.state_code || getStateCode(derivedState) || prev.stateCode,
       }));
