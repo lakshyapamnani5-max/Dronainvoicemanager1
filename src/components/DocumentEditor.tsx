@@ -212,9 +212,8 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
   );
   const [loading, setLoading] = React.useState(() => !initialHydrated);
   const [savingMode, setSavingMode] = React.useState<'draft' | 'issue' | 'download' | null>(null);
-  const [viewMode, setViewMode] = React.useState<ViewMode>(() =>
-    typeof window !== 'undefined' && window.innerWidth < 1280 ? 'editor' : 'split'
-  );
+  const [viewMode, setViewMode] = React.useState<ViewMode>('editor');
+  const [metadataOpen, setMetadataOpen] = React.useState(false);
   const [fullPreviewOpen, setFullPreviewOpen] = React.useState(false);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -1619,13 +1618,21 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
               </Card>
             </div>
 
-            {/* Metadata & GST Rules */}
+            {/* Metadata & GST Rules (Collapsed by default) */}
             <Card>
-              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3">
-                <CardTitle>
-                  {docType === 'invoice'
-                    ? 'Invoice Metadata & GST Rules'
-                    : 'Quotation Metadata & GST Rules'}
+              <CardHeader
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 cursor-pointer select-none"
+                onClick={() => setMetadataOpen((o) => !o)}
+              >
+                <CardTitle className="flex items-center gap-2">
+                  <span>
+                    {docType === 'invoice'
+                      ? 'Invoice Metadata & GST Rules'
+                      : 'Quotation Metadata & GST Rules'}
+                  </span>
+                  <span className="text-[11px] font-normal text-zinc-500">
+                    ({metadataOpen ? 'Click to collapse' : 'Click to expand'})
+                  </span>
                 </CardTitle>
                 <div className="flex items-center gap-2 text-[11px]">
                   <span className="text-zinc-500">
@@ -1643,7 +1650,8 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                   </button>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-4">
+              {metadataOpen && (
+                <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1">
                     <Label>{docType === 'invoice' ? 'Invoice Date' : 'Quotation Date'}</Label>
@@ -1849,7 +1857,8 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                     Auto Round-Off
                   </label>
                 </div>
-              </CardContent>
+                </CardContent>
+              )}
             </Card>
 
             {/* Invoice Item Layout Selector Card */}
@@ -2031,7 +2040,26 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                   <option key={rc.id} value={rc.name} />
                 ))}
               </datalist>
-              <CardContent className="p-0">
+              <CardContent
+                className="p-0"
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  const target = e.target as HTMLElement;
+                  const tag = target?.tagName?.toLowerCase();
+                  if (tag !== 'input' && tag !== 'select') return;
+                  e.preventDefault();
+                  const container = e.currentTarget;
+                  const focusables = Array.from(
+                    container.querySelectorAll<HTMLElement>(
+                      'input:not([disabled]):not([type="hidden"]), select:not([disabled])'
+                    )
+                  ).filter((el) => el.offsetParent !== null);
+                  const idx = focusables.indexOf(target);
+                  if (idx >= 0 && idx + 1 < focusables.length) {
+                    focusables[idx + 1].focus();
+                  }
+                }}
+              >
                 {layoutMode === 'custom' && selectedLayoutSnapshot?.columns && selectedLayoutSnapshot.columns.length > 0 ? (
                   <>
                     {/* Custom Layout Mobile Stacked Cards */}
