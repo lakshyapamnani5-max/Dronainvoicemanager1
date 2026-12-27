@@ -2014,11 +2014,20 @@ export function buildCustomerLedgerPdf(input: CustomerLedgerPdfInput): {
       events.push({ kind: 'sale', date: d, invoice: inv });
     }
   }
+  // Group payments by date so lumpsum payments across multiple invoices show as a single Receipt row per date
+  const paymentsByDate = new Map<string, number>();
   for (const p of payments) {
     const d = (p.paymentDate || '').slice(0, 10);
     if ((!fromKey || d >= fromKey) && (!toKey || d <= toKey)) {
-      events.push({ kind: 'receipt', date: d, payment: p });
+      paymentsByDate.set(d, (paymentsByDate.get(d) || 0) + (Number(p.amount) || 0));
     }
+  }
+  for (const [d, totalAmt] of paymentsByDate.entries()) {
+    events.push({
+      kind: 'receipt',
+      date: d,
+      payment: { amount: totalAmt, paymentDate: d } as Payment,
+    });
   }
 
   events.sort((a, b) => {
