@@ -398,6 +398,26 @@ export function InvoicesListPage({ navigate }: { navigate: (path: string) => voi
                       <Button
                         size="sm"
                         variant="outline"
+                        className="text-emerald-700 hover:text-emerald-800 border-emerald-200 bg-emerald-50/50 dark:text-emerald-400 dark:border-emerald-800 dark:bg-emerald-950/20"
+                        onClick={async () => {
+                          await generateDocumentPdf('invoice', inv, inv.templateId);
+                          const summary = `*Tax Invoice ${inv.invoiceNumber}*\nFrom: ${inv.businessSnapshot.businessName}\nAmount: ${formatINR(inv.grandTotal)}\nBalance Due: ${formatINR(inv.balanceDue)}\nDue Date: ${formatDate(inv.dueDate)}`;
+                          try { await navigator.clipboard.writeText(summary); } catch {}
+                          const rawPhone = (inv.customerSnapshot.phone || '').replace(/[^0-9]/g, '');
+                          const waUrl = rawPhone
+                            ? `https://wa.me/${rawPhone.length === 10 ? '91' + rawPhone : rawPhone}?text=${encodeURIComponent(summary)}`
+                            : `https://wa.me/?text=${encodeURIComponent(summary)}`;
+                          window.open(waUrl, '_blank', 'noopener,noreferrer');
+                          notify('success', 'PDF downloaded! Attach it in the opened WhatsApp chat.');
+                        }}
+                        aria-label="WhatsApp PDF"
+                        title="Send PDF on WhatsApp"
+                      >
+                        <Share2 className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
                         className="text-red-600 hover:text-red-700"
                         onClick={() => setDeletingInvoiceId(inv.id)}
                         aria-label="Delete Invoice"
@@ -496,6 +516,25 @@ export function InvoicesListPage({ navigate }: { navigate: (path: string) => voi
                             title="Download PDF"
                           >
                             <Download className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
+                            onClick={async () => {
+                              await generateDocumentPdf('invoice', inv, inv.templateId);
+                              const summary = `*Tax Invoice ${inv.invoiceNumber}*\nFrom: ${inv.businessSnapshot.businessName}\nAmount: ${formatINR(inv.grandTotal)}\nBalance Due: ${formatINR(inv.balanceDue)}\nDue Date: ${formatDate(inv.dueDate)}`;
+                              try { await navigator.clipboard.writeText(summary); } catch {}
+                              const rawPhone = (inv.customerSnapshot.phone || '').replace(/[^0-9]/g, '');
+                              const waUrl = rawPhone
+                                ? `https://wa.me/${rawPhone.length === 10 ? '91' + rawPhone : rawPhone}?text=${encodeURIComponent(summary)}`
+                                : `https://wa.me/?text=${encodeURIComponent(summary)}`;
+                              window.open(waUrl, '_blank', 'noopener,noreferrer');
+                              notify('success', 'PDF downloaded! Attach it in the opened WhatsApp chat.');
+                            }}
+                            title="Send PDF on WhatsApp"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
                           </Button>
                           <Button
                             size="sm"

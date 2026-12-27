@@ -60,6 +60,7 @@ export type TemplateId =
   | 'double_divine'
   | 'french_elite'
   | 'landscape_theme_2'
+  | 'classic_trader'
   | 'classic_gst'
   | 'executive_minimal'
   | 'compact_commercial'
@@ -160,6 +161,7 @@ export interface RateCardItem {
   taxRate: number;
   category: string;
   isActive: boolean;
+  customFields?: Record<string, string | number | boolean>;
   createdAt: string;
   updatedAt: string;
 }

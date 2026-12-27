@@ -17,8 +17,12 @@ export interface CustomItemTableRendererProps {
 export function formatCustomCellValue(
   column: CustomColumnDef,
   item: ComputedLineItem,
-  formatCurrency = formatINR
+  formatCurrency = formatINR,
+  rowIdx = 0
 ): React.ReactNode {
+  if (column.symbol === 'sr_no') {
+    return <span className="font-mono text-zinc-700">{rowIdx + 1}</span>;
+  }
   // 1. Check customFields first, then fallback to core mapped fields
   const customVal = item.customFields?.[column.key] ?? item.customFields?.[column.id];
 
@@ -50,16 +54,22 @@ export function formatCustomCellValue(
   switch (column.dataType) {
     case 'currency': {
       const num = Number(val);
-      return <span className="font-mono">{Number.isFinite(num) ? formatCurrency(num) : String(val)}</span>;
+      if (!Number.isFinite(num)) return <span className="font-mono">{String(val)}</span>;
+      if (column.symbol === 'usd') return <span className="font-mono">${num.toFixed(column.decimalPrecision ?? 2)}</span>;
+      if (column.symbol === 'none') return <span className="font-mono">{num.toFixed(column.decimalPrecision ?? 2)}</span>;
+      return <span className="font-mono">{formatCurrency(num)}</span>;
     }
 
     case 'formula': {
       const num = Number(val);
-      return (
-        <span className="font-semibold font-mono text-zinc-900">
-          {Number.isFinite(num) ? formatCurrency(num) : String(val)}
-        </span>
-      );
+      if (!Number.isFinite(num)) return <span className="font-semibold font-mono text-zinc-900">{String(val)}</span>;
+      const formatted =
+        column.symbol === 'usd'
+          ? `$${num.toFixed(column.decimalPrecision ?? 2)}`
+          : column.symbol === 'none'
+            ? num.toFixed(column.decimalPrecision ?? 2)
+            : formatCurrency(num);
+      return <span className="font-semibold font-mono text-zinc-900">{formatted}</span>;
     }
 
     case 'decimal': {
@@ -186,7 +196,7 @@ export function CustomItemTableRenderer({
                     key={col.id || col.key}
                     className={`py-2.5 px-3 ${alignClass} ${!isLast ? 'border-r border-zinc-200' : ''}`}
                   >
-                    {formatCustomCellValue(col, item, formatCurrency)}
+                    {formatCustomCellValue(col, item, formatCurrency, rowIdx)}
                   </td>
                 );
               })}

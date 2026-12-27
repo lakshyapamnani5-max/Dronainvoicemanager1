@@ -574,6 +574,27 @@ export function CustomLayoutEditorModal({
                       />
                     </div>
 
+                    {/* Symbol / Auto Sr. No. */}
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                        Symbol / Auto Value
+                      </label>
+                      <select
+                        value={activeColumn.symbol || 'none'}
+                        onChange={(e) =>
+                          handleUpdateActiveColumn({
+                            symbol: e.target.value as 'none' | 'inr' | 'usd' | 'sr_no',
+                          })
+                        }
+                        className="w-full px-3 py-1.5 text-xs rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                      >
+                        <option value="none">None</option>
+                        <option value="inr">₹ (Rupee)</option>
+                        <option value="usd">$ (Dollar)</option>
+                        <option value="sr_no">Sr. No. (Auto 1, 2, 3...)</option>
+                      </select>
+                    </div>
+
                     {/* Decimal Precision */}
                     {['decimal', 'currency', 'formula', 'measurement'].includes(
                       activeColumn.dataType
@@ -727,15 +748,27 @@ export function CustomLayoutEditorModal({
                               : 'text-left';
 
                         let val: any = sampleRow[c.key] ?? c.defaultValue ?? '-';
-                        if (c.dataType === 'formula' && c.formula) {
+                        if (c.symbol === 'sr_no') {
+                          val = 1;
+                        } else if (c.dataType === 'formula' && c.formula) {
                           val = evaluateFormula(c.formula, sampleRow, c.decimalPrecision ?? 2);
                         }
 
                         let formattedVal = String(val);
-                        if (c.dataType === 'currency' || c.dataType === 'formula') {
-                          formattedVal = `₹${Number(val).toLocaleString('en-IN', {
-                            minimumFractionDigits: c.decimalPrecision ?? 2,
-                          })}`;
+                        if (c.symbol === 'sr_no') {
+                          formattedVal = '1';
+                        } else if (c.dataType === 'currency' || c.dataType === 'formula') {
+                          const num = Number(val);
+                          if (Number.isFinite(num)) {
+                            const numStr = num.toLocaleString('en-IN', {
+                              minimumFractionDigits: c.decimalPrecision ?? 2,
+                            });
+                            if (c.symbol === 'usd') formattedVal = `$${numStr}`;
+                            else if (c.symbol === 'inr' || (c.dataType === 'currency' && !c.symbol)) formattedVal = `₹${numStr}`;
+                            else formattedVal = numStr;
+                          } else {
+                            formattedVal = '-';
+                          }
                         } else if (c.measurementUnit) {
                           formattedVal = `${val} ${c.measurementUnit}`;
                         }

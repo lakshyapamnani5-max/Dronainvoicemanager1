@@ -9,6 +9,7 @@ import { GSTTheme6 } from './templates/GSTTheme6';
 import { DoubleDivine } from './templates/DoubleDivine';
 import { FrenchElite } from './templates/FrenchElite';
 import { LandscapeTheme2 } from './templates/LandscapeTheme2';
+import { ClassicTrader } from './templates/ClassicTrader';
 
 /* Miniature visual SVG thumbnails for each template */
 function ThumbnailGSTTheme1({ isSelected }: { isSelected?: boolean }) {
@@ -268,6 +269,16 @@ export const INVOICE_THEMES: InvoiceThemeDefinition[] = [
     orientation: 'landscape',
     accentColor: '#1E2430',
     component: LandscapeTheme2,
+    thumbnail: ThumbnailLandscapeTheme2,
+  },
+  {
+    id: 'classic_trader',
+    name: 'Classic Trader (No Logo)',
+    tagline: 'Monochrome GST Tax Invoice',
+    description: 'Traditional monochrome GST tax invoice without logo, with copy checkboxes & GST slab summary',
+    orientation: 'portrait',
+    accentColor: '#111111',
+    component: ClassicTrader,
     thumbnail: ThumbnailLandscapeTheme2,
   },
 ];

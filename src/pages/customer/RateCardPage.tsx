@@ -4,7 +4,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { cachedRead, rateCardApi } from '../../lib/api';
 import { exportToExcel } from '../../lib/utils';
 import { formatINR } from '../../shared/gstCalculator';
-import type { DiscountType, RateCardItem } from '../../shared/types';
+import type { CustomInvoiceLayout, DiscountType, RateCardItem } from '../../shared/types';
+import { listCustomLayouts } from '../../lib/customLayoutService';
 import { EmptyState } from '../../components/AppShell';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent } from '../../components/ui/card';
@@ -39,6 +40,53 @@ export function RateCardPage() {
   const [saving, setSaving] = React.useState(false);
   const [deleteTarget, setDeleteTarget] = React.useState<RateCardItem | null>(null);
   const [deleting, setDeleting] = React.useState(false);
+  const [defaultLayout, setDefaultLayout] = React.useState<CustomInvoiceLayout | null>(null);
+  const [activeTab, setActiveTab] = React.useState<'rate_card' | 'item_card'>('rate_card');
+  const [quickItemName, setQuickItemName] = React.useState('');
+  const [savingQuickItem, setSavingQuickItem] = React.useState(false);
+
+  const handleAddQuickItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickItemName.trim();
+    if (!trimmed) return;
+    if (items.some((it) => it.name.toLowerCase() === trimmed.toLowerCase())) {
+      notify('error', `"${trimmed}" is already saved`);
+      return;
+    }
+    setSavingQuickItem(true);
+    try {
+      await rateCardApi.create({
+        name: trimmed,
+        description: '',
+        category: 'Item Card',
+        hsnSac: '',
+        unit: 'Nos',
+        rate: 0,
+        discountType: 'percent',
+        discountValue: 0,
+        taxRate: 0,
+        isActive: true,
+      });
+      setQuickItemName('');
+      notify('success', `"${trimmed}" saved to Item Card`);
+      load(true);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to save item');
+    } finally {
+      setSavingQuickItem(false);
+    }
+  };
+  const [customFields, setCustomFields] = React.useState<Record<string, string | number | boolean>>({});
+
+  React.useEffect(() => {
+    if (!tenantUid) return;
+    listCustomLayouts(tenantUid)
+      .then((layouts) => {
+        const def = layouts.find((l) => l.isDefault) || null;
+        setDefaultLayout(def);
+      })
+      .catch(() => {});
+  }, [tenantUid]);
 
   const [form, setForm] = React.useState({
     name: '',
@@ -121,6 +169,7 @@ export function RateCardPage() {
       taxRate: isGstBusiness ? (profile?.defaultTaxRate ?? 18) : 0,
       isActive: true,
     });
+    setCustomFields({});
     setModalOpen(true);
   };
 
@@ -138,6 +187,7 @@ export function RateCardPage() {
       taxRate: item.taxRate ?? 18,
       isActive: item.isActive,
     });
+    setCustomFields(item.customFields ? { ...item.customFields } : {});
     setModalOpen(true);
   };
 
@@ -153,6 +203,7 @@ export function RateCardPage() {
         ...form,
         name: form.name.trim(),
         description: form.description.trim(),
+        customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
         category: form.category.trim() || 'General',
         hsnSac: form.hsnSac.trim(),
         unit: form.unit.trim() || 'Nos',
@@ -221,6 +272,91 @@ export function RateCardPage() {
 
   return (
     <div className="space-y-5">
+      <div className="flex items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('rate_card')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+            activeTab === 'rate_card'
+              ? 'bg-[#F57C00] text-white'
+              : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+          }`}
+        >
+          Rate Card ({items.filter((i) => i.category !== 'Item Card').length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('item_card')}
+          className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+            activeTab === 'item_card'
+              ? 'bg-[#F57C00] text-white'
+              : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+          }`}
+        >
+          Item Card ({items.filter((i) => i.category === 'Item Card').length})
+        </button>
+      </div>
+
+      {activeTab === 'item_card' ? (
+        <div className="space-y-4">
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  Quick Item Card (Auto-Suggest Names)
+                </h3>
+                <p className="text-xs text-zinc-500">
+                  Add item names here. When typing in Particulars on an invoice, matching names will auto-suggest.
+                </p>
+              </div>
+              <form onSubmit={handleAddQuickItem} className="flex gap-2">
+                <Input
+                  value={quickItemName}
+                  onChange={(e) => setQuickItemName(e.target.value)}
+                  placeholder="Enter item name (e.g. Clay, Commercial Plywood)..."
+                  className="flex-1"
+                />
+                <Button type="submit" size="sm" disabled={savingQuickItem || !quickItemName.trim()}>
+                  <Plus className="h-4 w-4" />
+                  {savingQuickItem ? 'Saving...' : 'Add Item'}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-0">
+              {items.filter((i) => i.category === 'Item Card').length === 0 ? (
+                <div className="p-6 text-center text-xs text-zinc-500">
+                  No quick item names saved yet. Add one above to enable auto-suggest in Particulars.
+                </div>
+              ) : (
+                <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                  {items
+                    .filter((i) => i.category === 'Item Card')
+                    .map((it) => (
+                      <div
+                        key={it.id}
+                        className="flex items-center justify-between px-4 py-2.5 text-sm"
+                      >
+                        <span className="font-medium text-zinc-900 dark:text-zinc-100">{it.name}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-red-600 hover:text-red-700"
+                          onClick={() => setDeleteTarget(it)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      ) : (
+        <>
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 flex-1">
           <div className="relative col-span-2 sm:w-64">
@@ -507,6 +643,51 @@ export function RateCardPage() {
             </div>
           </div>
 
+          {defaultLayout && defaultLayout.columns.length > 0 && (
+            <div className="space-y-2 rounded-lg border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 p-3">
+              <div className="text-xs font-semibold text-indigo-800 dark:text-indigo-300">
+                Default Layout Columns ({defaultLayout.name})
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {defaultLayout.columns
+                  .filter(
+                    (col) =>
+                      col.visible !== false &&
+                      col.symbol !== 'sr_no' &&
+                      col.dataType !== 'formula' &&
+                      !['name', 'description', 'hsnSac', 'rate', 'totalAmount'].includes(
+                        col.mappingToCore || ''
+                      )
+                  )
+                  .map((col) => {
+                    const isNum = ['number', 'decimal', 'currency', 'quantity', 'percentage', 'measurement'].includes(
+                      col.dataType
+                    );
+                    return (
+                      <div key={col.id || col.key} className="space-y-1">
+                        <Label className="text-xs">
+                          {col.label}
+                          {col.measurementUnit ? ` (${col.measurementUnit})` : ''}
+                        </Label>
+                        <Input
+                          type={isNum ? 'number' : 'text'}
+                          step={isNum ? 'any' : undefined}
+                          value={String(customFields[col.key] ?? col.defaultValue ?? '')}
+                          onChange={(e) =>
+                            setCustomFields((prev) => ({
+                              ...prev,
+                              [col.key]: isNum && e.target.value !== '' ? Number(e.target.value) : e.target.value,
+                            }))
+                          }
+                          placeholder={col.placeholder || col.label}
+                        />
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>Default Rate (INR) *</Label>
@@ -621,6 +802,8 @@ export function RateCardPage() {
           </div>
         </div>
       </Dialog>
+        </>
+      )}
     </div>
   );
 }

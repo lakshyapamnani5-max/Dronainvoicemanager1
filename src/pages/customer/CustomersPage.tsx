@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Archive, ArchiveRestore, Edit2, Eye, Plus, Search, ShieldCheck, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, Download, Edit2, Eye, Plus, Search, Share2, ShieldCheck, Users } from 'lucide-react';
+import { buildCustomerLedgerPdf, generateCustomerLedgerPdf } from '../../lib/pdfGenerator';
 import { useAuth } from '../../contexts/AuthContext';
 import { cachedRead, customersApi } from '../../lib/api';
 import { formatINR } from '../../shared/gstCalculator';
@@ -662,6 +663,78 @@ export function CustomerDetailsPage({
   }
 
   const { customer, invoices, quotations, payments } = data;
+  const businessName = session?.businessProfile?.businessName || 'DronaInvoice';
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const monthStartStr = `${todayStr.slice(0, 8)}01`;
+  const [ledgerFrom, setLedgerFrom] = React.useState<string>(monthStartStr);
+  const [ledgerTo, setLedgerTo] = React.useState<string>(todayStr);
+
+  const handleDownloadLedger = () => {
+    const fileName = generateCustomerLedgerPdf({
+      businessName,
+      customerName: customer.companyName || customer.name,
+      fromDate: ledgerFrom,
+      toDate: ledgerTo,
+      invoices,
+      payments,
+    });
+    notify('success', `Ledger PDF downloaded (${fileName})`);
+  };
+
+  const handleShareLedgerWhatsApp = async () => {
+    const custLabel = customer.companyName || customer.name;
+    const { pdf, fileName, closingBalance } = buildCustomerLedgerPdf({
+      businessName,
+      customerName: custLabel,
+      fromDate: ledgerFrom,
+      toDate: ledgerTo,
+      invoices,
+      payments,
+    });
+
+    const balLabel =
+      closingBalance >= 0
+        ? `₹${Math.abs(closingBalance).toFixed(2)} Dr`
+        : `₹${Math.abs(closingBalance).toFixed(2)} Cr`;
+    const summary = `*Customer Ledger - ${custLabel}*\nFrom: ${businessName}\nPeriod: ${ledgerFrom} to ${ledgerTo}\nClosing Balance: ${balLabel}`;
+
+    const blob = pdf.output('blob');
+    const pdfFile = new File([blob], fileName, { type: 'application/pdf' });
+
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [pdfFile] })
+    ) {
+      try {
+        await navigator.share({
+          files: [pdfFile],
+          title: `Ledger - ${custLabel}`,
+          text: summary,
+        });
+        notify('success', 'Ledger PDF shared');
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+      }
+    }
+
+    // Desktop fallback: download PDF & open WhatsApp chat
+    pdf.save(fileName);
+    try {
+      await navigator.clipboard.writeText(summary);
+    } catch {
+      // ignore clipboard errors
+    }
+    const rawPhone = (customer.phone || '').replace(/[^0-9]/g, '');
+    const waUrl = rawPhone
+      ? `https://wa.me/${rawPhone.length === 10 ? '91' + rawPhone : rawPhone}?text=${encodeURIComponent(summary)}`
+      : `https://wa.me/?text=${encodeURIComponent(summary)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    notify('success', 'Ledger PDF downloaded! Attach it in the opened WhatsApp chat.');
+  };
 
   const handleUnarchiveDetail = async () => {
     try {
@@ -687,6 +760,35 @@ export function CustomerDetailsPage({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1">
+            <span className="text-[11px] text-zinc-500">From</span>
+            <input
+              type="date"
+              value={ledgerFrom}
+              onChange={(e) => setLedgerFrom(e.target.value)}
+              className="bg-transparent text-xs text-zinc-800 dark:text-zinc-200 outline-none"
+            />
+            <span className="text-[11px] text-zinc-500">To</span>
+            <input
+              type="date"
+              value={ledgerTo}
+              onChange={(e) => setLedgerTo(e.target.value)}
+              className="bg-transparent text-xs text-zinc-800 dark:text-zinc-200 outline-none"
+            />
+          </div>
+          <Button variant="outline" size="sm" onClick={handleDownloadLedger}>
+            <Download className="h-4 w-4" />
+            Download Ledger
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleShareLedgerWhatsApp}
+            className="text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20"
+          >
+            <Share2 className="h-4 w-4" />
+            Send on WhatsApp
+          </Button>
           {customer.archived ? (
             <Button
               variant="outline"

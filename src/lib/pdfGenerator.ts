@@ -1844,3 +1844,336 @@ export function generatePurchasePdf(
 
   pdf.save(`purchase-${purchase.billNumber || purchase.id}.pdf`);
 }
+
+export interface CustomerLedgerPdfInput {
+  businessName: string;
+  customerName: string;
+  fromDate: string; // YYYY-MM-DD
+  toDate: string;   // YYYY-MM-DD
+  invoices: Invoice[];
+  payments: Payment[];
+}
+
+function formatLedgerShortDate(iso: string): string {
+  if (!iso) return '';
+  const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const day = d.getDate();
+  const mon = months[d.getMonth()];
+  const yr = String(d.getFullYear()).slice(-2);
+  return `${day}-${mon}-${yr}`;
+}
+
+function formatLedgerHeaderDate(iso: string): string {
+  if (!iso) return '';
+  const parts = iso.slice(0, 10).split('-');
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+
+function formatBalanceWithDrCr(bal: number): string {
+  const abs = Math.abs(bal).toFixed(2);
+  return bal >= 0 ? `${abs} Dr` : `${abs} Cr`;
+}
+
+export function buildCustomerLedgerPdf(input: CustomerLedgerPdfInput): {
+  pdf: InstanceType<typeof jsPDF>;
+  fileName: string;
+  closingBalance: number;
+} {
+  const { businessName, customerName, fromDate, toDate, invoices, payments } = input;
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth(); // 210
+  const pageH = pdf.internal.pageSize.getHeight(); // 297
+  const leftM = 7;
+  const rightM = 7;
+  const tableW = pageW - leftM - rightM; // 196mm
+
+  // Column x-positions (right edge for right-aligned, left edge for left-aligned)
+  const col = {
+    dateL: leftM,
+    descL: leftM + 18,
+    prodL: leftM + 36,
+    cartonR: leftM + 82,
+    qtyR: leftM + 97,
+    rateR: leftM + 114,
+    totalR: leftM + 132,
+    debitR: leftM + 154,
+    creditR: leftM + 174,
+    balR: leftM + tableW,
+  };
+
+  const drawHeader = (isFirstPage: boolean): number => {
+    let y = 12;
+    if (isFirstPage) {
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(13);
+      pdf.setTextColor(0, 0, 0);
+      pdf.text((businessName || 'BUSINESS').toUpperCase(), pageW / 2, y, { align: 'center' });
+      y += 5.5;
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(10);
+      const subTitle = 'Customer Description';
+      pdf.text(subTitle, pageW / 2, y, { align: 'center' });
+      const subW = pdf.getTextWidth(subTitle);
+      pdf.setDrawColor(0, 0, 0);
+      pdf.setLineWidth(0.25);
+      pdf.line(pageW / 2 - subW / 2, y + 0.8, pageW / 2 + subW / 2, y + 0.8);
+      y += 8;
+
+      pdf.setFontSize(8.5);
+      pdf.setFont('helvetica', 'normal');
+      pdf.text(`Name :   ${customerName || '-'}`, leftM + 1, y);
+      pdf.text(`From Date :  ${formatLedgerHeaderDate(fromDate)}`, leftM + 102, y);
+      pdf.text(`To Date :  ${formatLedgerHeaderDate(toDate)}`, leftM + 148, y);
+      y += 6;
+    }
+
+    // Table Header
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8);
+    pdf.setTextColor(0, 0, 0);
+    pdf.text('Date', col.dateL + 1, y);
+    pdf.text('Description', col.descL, y);
+    pdf.text('Product', col.prodL + 12, y);
+    pdf.text('Carton', col.cartonR, y, { align: 'right' });
+    pdf.text('Qty', col.qtyR, y, { align: 'right' });
+    pdf.text('Rate', col.rateR, y, { align: 'right' });
+    pdf.text('Total', col.totalR, y, { align: 'right' });
+    pdf.text('Debit', col.debitR, y, { align: 'right' });
+    pdf.text('Credit', col.creditR, y, { align: 'right' });
+    pdf.text('Balance', col.balR - 3, y, { align: 'right' });
+
+    y += 2;
+    pdf.setDrawColor(0, 0, 0);
+    pdf.setLineWidth(0.35);
+    pdf.line(leftM, y, leftM + tableW, y);
+    return y + 4.5;
+  };
+
+  let y = drawHeader(true);
+
+  const ensureSpace = (neededMm: number) => {
+    if (y + neededMm > pageH - 14) {
+      pdf.addPage();
+      y = drawHeader(false);
+    }
+  };
+
+  const fromKey = fromDate.slice(0, 10);
+  const toKey = toDate.slice(0, 10);
+
+  // Filter non-cancelled, non-draft invoices
+  const validInvoices = invoices.filter((i) => i.status !== 'cancelled' && i.status !== 'draft');
+
+  // Compute opening balance prior to fromDate
+  let openingBalance = 0;
+  for (const inv of validInvoices) {
+    const d = (inv.invoiceDate || '').slice(0, 10);
+    if (d && d < fromKey) {
+      openingBalance += Number(inv.grandTotal) || 0;
+    }
+  }
+  for (const p of payments) {
+    const d = (p.paymentDate || '').slice(0, 10);
+    if (d && d < fromKey) {
+      openingBalance -= Number(p.amount) || 0;
+    }
+  }
+
+  let runningBalance = openingBalance;
+
+  // Opening Balance Row: "Bal As On"
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8);
+  pdf.text(formatLedgerShortDate(fromKey), col.dateL + 1, y);
+  pdf.text('Bal As On', col.descL, y);
+  if (openingBalance >= 0) {
+    pdf.text(openingBalance.toFixed(2), col.debitR, y, { align: 'right' });
+  } else {
+    pdf.text(Math.abs(openingBalance).toFixed(2), col.creditR, y, { align: 'right' });
+  }
+  pdf.text(formatBalanceWithDrCr(runningBalance), col.balR, y, { align: 'right' });
+  y += 2;
+  pdf.setDrawColor(0, 0, 0);
+  pdf.setLineWidth(0.25);
+  pdf.line(leftM, y, leftM + tableW, y);
+  y += 4.5;
+
+  // Combine in-range invoices and payments chronologically
+  type LedgerEvent =
+    | { kind: 'sale'; date: string; invoice: Invoice }
+    | { kind: 'receipt'; date: string; payment: Payment };
+
+  const events: LedgerEvent[] = [];
+  for (const inv of validInvoices) {
+    const d = (inv.invoiceDate || '').slice(0, 10);
+    if ((!fromKey || d >= fromKey) && (!toKey || d <= toKey)) {
+      events.push({ kind: 'sale', date: d, invoice: inv });
+    }
+  }
+  for (const p of payments) {
+    const d = (p.paymentDate || '').slice(0, 10);
+    if ((!fromKey || d >= fromKey) && (!toKey || d <= toKey)) {
+      events.push({ kind: 'receipt', date: d, payment: p });
+    }
+  }
+
+  events.sort((a, b) => {
+    const cmp = a.date.localeCompare(b.date);
+    if (cmp !== 0) return cmp;
+    // Sales before receipts on same day
+    if (a.kind !== b.kind) return a.kind === 'sale' ? -1 : 1;
+    return 0;
+  });
+
+  let grandTotalCarton = 0;
+  let grandTotalQty = 0;
+
+  for (const ev of events) {
+    if (ev.kind === 'sale') {
+      const inv = ev.invoice;
+      const items = inv.items || [];
+      const shortDate = formatLedgerShortDate(ev.date);
+      let invCartonSum = 0;
+      let invQtySum = 0;
+
+      if (items.length === 0) {
+        ensureSpace(12);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8);
+        pdf.text(shortDate, col.dateL + 1, y);
+        pdf.text('Sale', col.descL, y);
+        pdf.text(inv.invoiceNumber || '-', col.prodL, y);
+        y += 4.5;
+      } else {
+        items.forEach((item, idx) => {
+          const prodTitle = item.name || '-';
+          const prodDesc = item.description ? `\n${item.description}` : '';
+          const fullProdText = `${prodTitle}${prodDesc}`;
+          const maxProdW = col.cartonR - col.prodL - 14;
+          const prodLines = pdf.splitTextToSize(fullProdText, maxProdW) as string[];
+          const lineCount = Math.max(1, prodLines.length);
+          const rowH = lineCount * 3.6 + 2.5;
+
+          ensureSpace(rowH + 4);
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(8);
+          if (idx === 0) {
+            pdf.text(shortDate, col.dateL + 1, y);
+            pdf.text('Sale', col.descL, y);
+          }
+
+          const customCols = inv.layoutSnapshot?.columns?.filter((c) => c.visible !== false) || [];
+          const cartonCol = customCols.find((c) => /carton|box/i.test(c.key) || /carton|box/i.test(c.label));
+          const qtyCol = customCols.find((c) => /qty|quantity|pcs/i.test(c.key) || /qty|quantity|pcs/i.test(c.label));
+          const rateCol = customCols.find((c) => /rate/i.test(c.key) || /rate/i.test(c.label));
+
+          const cartonVal = Number(
+            (cartonCol ? item.customFields?.[cartonCol.key] : undefined) ??
+              item.customFields?.carton ??
+              item.customFields?.cartons ??
+              item.customFields?.box ??
+              0
+          );
+          const qtyVal = Number(
+            (qtyCol ? item.customFields?.[qtyCol.key] : undefined) ?? item.quantity ?? 0
+          );
+          const rateVal = Number(
+            (rateCol ? item.customFields?.[rateCol.key] : undefined) ?? item.rate ?? 0
+          );
+          const totalVal = Number(item.totalAmount) || qtyVal * rateVal;
+
+          invCartonSum += cartonVal;
+          invQtySum += qtyVal;
+
+          pdf.text(prodLines, col.prodL, y);
+          pdf.text(cartonVal.toFixed(2), col.cartonR, y, { align: 'right' });
+          pdf.text(qtyVal.toLocaleString('en-IN'), col.qtyR, y, { align: 'right' });
+          pdf.text(rateVal.toFixed(3), col.rateR, y, { align: 'right' });
+          pdf.text(totalVal.toFixed(2), col.totalR, y, { align: 'right' });
+
+          y += (lineCount - 1) * 3.6 + 1.8;
+          pdf.setDrawColor(180, 180, 180);
+          pdf.setLineWidth(0.15);
+          pdf.line(leftM, y, leftM + tableW, y);
+          y += 3.8;
+        });
+      }
+
+      grandTotalCarton += invCartonSum;
+      grandTotalQty += invQtySum;
+
+      // Total Carton & Pcs row
+      ensureSpace(12);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.text('Total Carton & Pcs', col.prodL, y);
+      pdf.text(invCartonSum.toFixed(2), col.cartonR, y, { align: 'right' });
+      pdf.text(invQtySum.toLocaleString('en-IN'), col.qtyR, y, { align: 'right' });
+      y += 2;
+      pdf.setDrawColor(0, 0, 0);
+      pdf.setLineWidth(0.25);
+      pdf.line(leftM, y, leftM + tableW, y);
+      y += 4;
+
+      // Total Bill row
+      runningBalance += Number(inv.grandTotal) || 0;
+      pdf.text(shortDate, col.dateL + 1, y);
+      pdf.text('Total Bill', col.descL, y);
+      pdf.text(inv.invoiceNumber || '\\', col.prodL, y);
+      pdf.text((Number(inv.grandTotal) || 0).toFixed(2), col.debitR, y, { align: 'right' });
+      pdf.text(formatBalanceWithDrCr(runningBalance), col.balR, y, { align: 'right' });
+      y += 2;
+      pdf.setDrawColor(0, 0, 0);
+      pdf.setLineWidth(0.25);
+      pdf.line(leftM, y, leftM + tableW, y);
+      y += 5.5;
+    } else {
+      // Receipt row
+      ensureSpace(9);
+      const p = ev.payment;
+      const shortDate = formatLedgerShortDate(ev.date);
+      runningBalance -= Number(p.amount) || 0;
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.text(shortDate, col.dateL + 1, y);
+      pdf.text('Receipt', col.descL, y);
+      pdf.text((Number(p.amount) || 0).toFixed(2), col.creditR, y, { align: 'right' });
+      pdf.text(formatBalanceWithDrCr(runningBalance), col.balR, y, { align: 'right' });
+      y += 2;
+      pdf.setDrawColor(0, 0, 0);
+      pdf.setLineWidth(0.25);
+      pdf.line(leftM, y, leftM + tableW, y);
+      y += 5.5;
+    }
+  }
+
+  // Bottom Grand Total Sale Carton & Pcs
+  ensureSpace(10);
+  pdf.setDrawColor(0, 0, 0);
+  pdf.setLineWidth(0.35);
+  pdf.line(leftM, y - 2, leftM + tableW, y - 2);
+  y += 2.2;
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8);
+  pdf.text('Total Sale Carton & Pcs', col.prodL, y);
+  pdf.text(grandTotalCarton.toFixed(2), col.cartonR, y, { align: 'right' });
+  pdf.text(grandTotalQty.toLocaleString('en-IN'), col.qtyR, y, { align: 'right' });
+  y += 2;
+  pdf.line(leftM, y, leftM + tableW, y);
+
+  const safeName = (customerName || 'Customer').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const fileName = `Ledger_${safeName}_${fromKey}_to_${toKey}.pdf`;
+
+  return { pdf, fileName, closingBalance: runningBalance };
+}
+
+export function generateCustomerLedgerPdf(input: CustomerLedgerPdfInput): string {
+  const { pdf, fileName } = buildCustomerLedgerPdf(input);
+  pdf.save(fileName);
+  return fileName;
+}

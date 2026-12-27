@@ -39,6 +39,7 @@ export interface CustomColumnDef {
   formula?: string; // e.g., 'total_sq_ft * rate_sq_ft' or 'qty * rate'
   decimalPrecision?: number; // Defaults to 2 for decimal/currency
   numberFormat?: 'standard' | 'inr' | 'compact';
+  symbol?: 'none' | 'inr' | 'usd' | 'sr_no';
   measurementUnit?: string; // e.g., 'Sq. Ft.', 'mm', 'Kg', 'Mtr'
   unit?: string; // Alias for measurementUnit
   mappingToCore?: CoreFieldMapping; // Maps custom column to core financial field

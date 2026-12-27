@@ -10,7 +10,8 @@ export type StandardTemplateId =
   | 'gst_theme_6'
   | 'double_divine'
   | 'french_elite'
-  | 'landscape_theme_2';
+  | 'landscape_theme_2'
+  | 'classic_trader';
 
 export interface InvoiceTemplateProps {
   docType: 'invoice' | 'quotation';
