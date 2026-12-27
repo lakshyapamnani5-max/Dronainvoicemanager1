@@ -2257,6 +2257,12 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                                       />
                                     ) : (
                                       <Input
+                                        list={
+                                          col.mappingToCore === 'name' ||
+                                          /particulars|item_name|product|name/i.test(col.key)
+                                            ? 'drona-rate-card-names'
+                                            : undefined
+                                        }
                                         value={String(val ?? '')}
                                         onChange={(e) => updateCustomField(idx, col.key, e.target.value)}
                                         placeholder={col.placeholder || col.heading}
@@ -2538,6 +2544,12 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                                         />
                                       ) : (
                                         <Input
+                                          list={
+                                            col.mappingToCore === 'name' ||
+                                            /particulars|item_name|product|name/i.test(col.key)
+                                              ? 'drona-rate-card-names'
+                                              : undefined
+                                          }
                                           value={String(val ?? '')}
                                           onChange={(e) => updateCustomField(idx, col.key, e.target.value)}
                                           placeholder={col.placeholder || col.heading}
