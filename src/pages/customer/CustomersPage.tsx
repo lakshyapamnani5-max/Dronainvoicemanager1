@@ -669,6 +669,7 @@ export function CustomerDetailsPage({
   const monthStartStr = `${todayStr.slice(0, 8)}01`;
   const [ledgerFrom, setLedgerFrom] = React.useState<string>(monthStartStr);
   const [ledgerTo, setLedgerTo] = React.useState<string>(todayStr);
+  const [lumpsumAgainstInvoice, setLumpsumAgainstInvoice] = React.useState<boolean>(true);
 
   const unpaidInvoices = React.useMemo(
     () =>
@@ -918,9 +919,20 @@ export function CustomerDetailsPage({
 
       {/* Invoices */}
       <Card>
-        <CardHeader>
-          <CardTitle>Invoice History ({invoices.length})</CardTitle>
-          <CardDescription>All issued and draft invoices for this customer</CardDescription>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <CardTitle>Invoice History ({invoices.length})</CardTitle>
+            <CardDescription>All issued and draft invoices for this customer</CardDescription>
+          </div>
+          <label className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={lumpsumAgainstInvoice}
+              onChange={(e) => setLumpsumAgainstInvoice(e.target.checked)}
+              className="h-4 w-4 accent-[#F57C00]"
+            />
+            Lumpsum Against Invoice
+          </label>
         </CardHeader>
         <CardContent className="p-0">
           {invoices.length === 0 ? (
@@ -932,9 +944,11 @@ export function CustomerDetailsPage({
                   <TableHead>Invoice #</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead>Due Date</TableHead>
-                  <TableHead>Status</TableHead>
+                  {lumpsumAgainstInvoice && <TableHead>Status</TableHead>}
                   <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="text-right">Balance</TableHead>
+                  <TableHead className="text-right">
+                    {lumpsumAgainstInvoice ? 'Balance' : 'Outstanding'}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -947,9 +961,11 @@ export function CustomerDetailsPage({
                     <TableCell className="font-mono font-medium">{inv.invoiceNumber}</TableCell>
                     <TableCell className="font-mono text-xs">{formatDate(inv.invoiceDate)}</TableCell>
                     <TableCell className="font-mono text-xs">{formatDate(inv.dueDate)}</TableCell>
-                    <TableCell>
-                      <InvoiceStatusLabel status={inv.status} />
-                    </TableCell>
+                    {lumpsumAgainstInvoice && (
+                      <TableCell>
+                        <InvoiceStatusLabel status={inv.status} />
+                      </TableCell>
+                    )}
                     <TableCell className="text-right font-mono tabular-nums">
                       {formatINR(inv.grandTotal)}
                     </TableCell>
