@@ -1,11 +1,11 @@
 import * as React from 'react';
-import { Archive, ArchiveRestore, Download, Edit2, Eye, Plus, Search, Share2, ShieldCheck, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, CreditCard, Download, Edit2, Eye, Plus, Search, Share2, ShieldCheck, Users } from 'lucide-react';
 import { buildCustomerLedgerPdf, generateCustomerLedgerPdf } from '../../lib/pdfGenerator';
 import { useAuth } from '../../contexts/AuthContext';
-import { cachedRead, customersApi } from '../../lib/api';
+import { cachedRead, customersApi, paymentsApi } from '../../lib/api';
 import { formatINR } from '../../shared/gstCalculator';
 import { INDIAN_STATES, getStateFromGstin } from '../../shared/indianStates';
-import type { Customer, Invoice, Payment, Quotation } from '../../shared/types';
+import type { Customer, Invoice, Payment, PaymentMethod, Quotation } from '../../shared/types';
 import { formatDate } from '../../lib/utils';
 import { EmptyState } from '../../components/AppShell';
 import { InvoiceStatusLabel, QuotationStatusLabel } from '../../components/StatusText';
@@ -670,6 +670,81 @@ export function CustomerDetailsPage({
   const [ledgerFrom, setLedgerFrom] = React.useState<string>(monthStartStr);
   const [ledgerTo, setLedgerTo] = React.useState<string>(todayStr);
 
+  const unpaidInvoices = React.useMemo(
+    () =>
+      invoices
+        .filter((i) => i.status !== 'cancelled' && i.status !== 'draft' && (Number(i.balanceDue) || 0) > 0)
+        .sort((a, b) => (a.invoiceDate || '').localeCompare(b.invoiceDate || '')),
+    [invoices]
+  );
+  const totalOutstanding = React.useMemo(
+    () => unpaidInvoices.reduce((s, i) => s + (Number(i.balanceDue) || 0), 0),
+    [unpaidInvoices]
+  );
+
+  const [payModalOpen, setPayModalOpen] = React.useState(false);
+  const [payingLumpsum, setPayingLumpsum] = React.useState(false);
+  const [lumpsumForm, setLumpsumForm] = React.useState<{
+    amount: number;
+    paymentDate: string;
+    paymentMethod: PaymentMethod;
+    referenceId: string;
+    notes: string;
+  }>({
+    amount: 0,
+    paymentDate: todayStr,
+    paymentMethod: 'UPI',
+    referenceId: '',
+    notes: '',
+  });
+
+  const handleOpenLumpsumPay = () => {
+    setLumpsumForm({
+      amount: Math.round(totalOutstanding * 100) / 100,
+      paymentDate: todayStr,
+      paymentMethod: 'UPI',
+      referenceId: '',
+      notes: 'Lumpsum payment',
+    });
+    setPayModalOpen(true);
+  };
+
+  const handleLumpsumSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    let remaining = Math.round((Number(lumpsumForm.amount) || 0) * 100) / 100;
+    if (remaining <= 0) {
+      notify('error', 'Enter a valid payment amount');
+      return;
+    }
+    setPayingLumpsum(true);
+    try {
+      let settledCount = 0;
+      for (const inv of unpaidInvoices) {
+        if (remaining <= 0) break;
+        const due = Math.round((Number(inv.balanceDue) || 0) * 100) / 100;
+        if (due <= 0) continue;
+        const payNow = Math.min(remaining, due);
+        await paymentsApi.record({
+          invoiceId: inv.id,
+          paymentDate: lumpsumForm.paymentDate,
+          amount: payNow,
+          paymentMethod: lumpsumForm.paymentMethod,
+          referenceId: lumpsumForm.referenceId.trim(),
+          notes: lumpsumForm.notes.trim() || 'Lumpsum payment',
+        });
+        remaining = Math.round((remaining - payNow) * 100) / 100;
+        settledCount++;
+      }
+      setPayModalOpen(false);
+      notify('success', `Lumpsum payment recorded across ${settledCount} invoice(s)`);
+      loadDetails(true);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to record lumpsum payment');
+    } finally {
+      setPayingLumpsum(false);
+    }
+  };
+
   const handleDownloadLedger = () => {
     const fileName = generateCustomerLedgerPdf({
       businessName,
@@ -780,6 +855,16 @@ export function CustomerDetailsPage({
             <Download className="h-4 w-4" />
             Download Ledger
           </Button>
+          {totalOutstanding > 0 && (
+            <Button
+              size="sm"
+              onClick={handleOpenLumpsumPay}
+              className="bg-[#F57C00] hover:bg-[#E65100] text-white"
+            >
+              <CreditCard className="h-4 w-4" />
+              Pay ({formatINR(totalOutstanding)})
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -955,6 +1040,84 @@ export function CustomerDetailsPage({
           </CardContent>
         </Card>
       </div>
+
+      <Dialog
+        open={payModalOpen}
+        onClose={() => setPayModalOpen(false)}
+        title="Record Lumpsum Payment"
+        description={`Auto-pays ${unpaidInvoices.length} unpaid invoice(s) oldest-first (Total Outstanding: ${formatINR(totalOutstanding)})`}
+      >
+        <form onSubmit={handleLumpsumSubmit} className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label>Amount Received (INR) *</Label>
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                required
+                value={lumpsumForm.amount}
+                onChange={(e) => setLumpsumForm({ ...lumpsumForm, amount: Number(e.target.value) })}
+                className="font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Payment Date *</Label>
+              <Input
+                type="date"
+                required
+                value={lumpsumForm.paymentDate}
+                onChange={(e) => setLumpsumForm({ ...lumpsumForm, paymentDate: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label>Payment Method</Label>
+              <Select
+                value={lumpsumForm.paymentMethod}
+                onChange={(e) =>
+                  setLumpsumForm({ ...lumpsumForm, paymentMethod: e.target.value as PaymentMethod })
+                }
+              >
+                <option value="UPI">UPI</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="Cash">Cash</option>
+                <option value="Cheque">Cheque</option>
+                <option value="Card">Card</option>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Reference / Transaction ID</Label>
+              <Input
+                value={lumpsumForm.referenceId}
+                onChange={(e) => setLumpsumForm({ ...lumpsumForm, referenceId: e.target.value })}
+                placeholder="Optional"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Notes</Label>
+            <Input
+              value={lumpsumForm.notes}
+              onChange={(e) => setLumpsumForm({ ...lumpsumForm, notes: e.target.value })}
+              placeholder="Lumpsum payment"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setPayModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={payingLumpsum}>
+              {payingLumpsum ? 'Recording...' : 'Record Lumpsum Payment'}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

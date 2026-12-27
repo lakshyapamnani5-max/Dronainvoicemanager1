@@ -151,9 +151,9 @@ export function ClassicTrader({
           </div>
         </div>
 
-        {/* Items Table */}
+        {/* Items Table — always keep all columns & full-height A4 structure intact */}
         {hasCustomLayout ? (
-          <div className="p-1">
+          <div className="p-1 min-h-[420px]">
             <CustomItemTableRenderer
               layoutSnapshot={record.layoutSnapshot}
               items={d.items}
@@ -166,65 +166,80 @@ export function ClassicTrader({
             />
           </div>
         ) : (
-          <table className="w-full border-collapse text-[10px]">
-            <thead>
-              <tr className="border-b border-black font-bold bg-zinc-50">
-                <th className="py-1.5 px-1.5 border-r border-black text-center w-8">Sr.</th>
-                <th className="py-1.5 px-2 border-r border-black text-left">Name of Product / Service</th>
-                <th className="py-1.5 px-1.5 border-r border-black text-center w-14">HSN</th>
-                <th className="py-1.5 px-1.5 border-r border-black text-right w-14">Qty.</th>
-                <th className="py-1.5 px-1.5 border-r border-black text-right w-16">Rate</th>
-                <th className="py-1.5 px-1.5 border-r border-black text-right w-20">Taxable</th>
-                {d.isGst && !isInterstate && (
-                  <>
-                    <th className="py-1.5 px-1.5 border-r border-black text-right w-16">CGST</th>
-                    <th className="py-1.5 px-1.5 border-r border-black text-right w-16">SGST</th>
-                  </>
-                )}
-                {d.isGst && isInterstate && (
-                  <th className="py-1.5 px-1.5 border-r border-black text-right w-20">IGST</th>
-                )}
-                <th className="py-1.5 px-2 text-right w-20">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.items.map((item, idx) => (
-                <tr key={item.id || idx} className="border-b border-black/20 align-top">
-                  <td className="py-1.5 px-1.5 border-r border-black text-center">{idx + 1}</td>
-                  <td className="py-1.5 px-2 border-r border-black">
-                    <div className="font-semibold">{item.name}</div>
-                    {item.description && (
-                      <div className="text-[9px] text-zinc-700 whitespace-pre-line">{item.description}</div>
-                    )}
-                  </td>
-                  <td className="py-1.5 px-1.5 border-r border-black text-center">{item.hsnSac || '-'}</td>
-                  <td className="py-1.5 px-1.5 border-r border-black text-right">
-                    {item.quantity} {item.unit || ''}
-                  </td>
-                  <td className="py-1.5 px-1.5 border-r border-black text-right">{item.rate.toFixed(2)}</td>
-                  <td className="py-1.5 px-1.5 border-r border-black text-right">
-                    {item.taxableAmount.toFixed(2)}
-                  </td>
-                  {d.isGst && !isInterstate && (
-                    <>
-                      <td className="py-1.5 px-1.5 border-r border-black text-right">
-                        {item.cgstAmount.toFixed(2)}
-                      </td>
-                      <td className="py-1.5 px-1.5 border-r border-black text-right">
-                        {item.sgstAmount.toFixed(2)}
-                      </td>
-                    </>
-                  )}
-                  {d.isGst && isInterstate && (
-                    <td className="py-1.5 px-1.5 border-r border-black text-right">
-                      {item.igstAmount.toFixed(2)}
-                    </td>
-                  )}
-                  <td className="py-1.5 px-2 text-right font-semibold">{item.totalAmount.toFixed(2)}</td>
+          <div className="min-h-[420px] flex flex-col justify-between">
+            <table className="w-full border-collapse text-[10px]">
+              <thead>
+                <tr className="border-b border-black font-bold bg-zinc-50">
+                  <th rowSpan={2} className="py-1 px-1 border-r border-black text-center w-7">Sr.</th>
+                  <th rowSpan={2} className="py-1 px-1.5 border-r border-black text-left">
+                    Name of Product / Service
+                  </th>
+                  <th rowSpan={2} className="py-1 px-1 border-r border-black text-center w-12">HSN</th>
+                  <th rowSpan={2} className="py-1 px-1 border-r border-black text-right w-10">BOX</th>
+                  <th rowSpan={2} className="py-1 px-1 border-r border-black text-right w-10">PCS</th>
+                  <th rowSpan={2} className="py-1 px-1 border-r border-black text-right w-11">Qty.</th>
+                  <th rowSpan={2} className="py-1 px-1 border-r border-black text-right w-14">Rate</th>
+                  <th rowSpan={2} className="py-1 px-1 border-r border-black text-right w-16">Taxable</th>
+                  <th colSpan={2} className="py-0.5 px-1 border-r border-b border-black text-center">CGST</th>
+                  <th colSpan={2} className="py-0.5 px-1 border-r border-b border-black text-center">SGST</th>
+                  <th colSpan={2} className="py-0.5 px-1 border-r border-b border-black text-center">IGST</th>
+                  <th rowSpan={2} className="py-1 px-1.5 text-right w-16">Total</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+                <tr className="border-b border-black font-bold bg-zinc-50 text-[9px]">
+                  <th className="py-0.5 px-1 border-r border-black text-right w-7">%</th>
+                  <th className="py-0.5 px-1 border-r border-black text-right w-11">Amt</th>
+                  <th className="py-0.5 px-1 border-r border-black text-right w-7">%</th>
+                  <th className="py-0.5 px-1 border-r border-black text-right w-11">Amt</th>
+                  <th className="py-0.5 px-1 border-r border-black text-right w-7">%</th>
+                  <th className="py-0.5 px-1 border-r border-black text-right w-11">Amt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.items.map((item, idx) => {
+                  const boxVal = item.customFields?.box ?? item.customFields?.carton ?? '';
+                  const pcsVal = item.customFields?.pcs ?? '';
+                  return (
+                    <tr key={item.id || idx} className="border-b border-black/15 align-top">
+                      <td className="py-1.5 px-1 border-r border-black text-center">{idx + 1}</td>
+                      <td className="py-1.5 px-1.5 border-r border-black">
+                        <div className="font-semibold">{item.name}</div>
+                        {item.description && (
+                          <div className="text-[9px] text-zinc-700 whitespace-pre-line">{item.description}</div>
+                        )}
+                      </td>
+                      <td className="py-1.5 px-1 border-r border-black text-center">{item.hsnSac || '-'}</td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">{boxVal !== '' ? String(boxVal) : ''}</td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">{pcsVal !== '' ? String(pcsVal) : ''}</td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">{item.quantity}</td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">{item.rate.toFixed(2)}</td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">
+                        {item.taxableAmount.toFixed(2)}
+                      </td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">
+                        {d.isGst && !isInterstate && item.taxRate > 0 ? (item.taxRate / 2).toFixed(1) : ''}
+                      </td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">
+                        {d.isGst && !isInterstate && item.cgstAmount > 0 ? item.cgstAmount.toFixed(2) : ''}
+                      </td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">
+                        {d.isGst && !isInterstate && item.taxRate > 0 ? (item.taxRate / 2).toFixed(1) : ''}
+                      </td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">
+                        {d.isGst && !isInterstate && item.sgstAmount > 0 ? item.sgstAmount.toFixed(2) : ''}
+                      </td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">
+                        {d.isGst && isInterstate && item.taxRate > 0 ? item.taxRate.toFixed(1) : ''}
+                      </td>
+                      <td className="py-1.5 px-1 border-r border-black text-right">
+                        {d.isGst && isInterstate && item.igstAmount > 0 ? item.igstAmount.toFixed(2) : ''}
+                      </td>
+                      <td className="py-1.5 px-1.5 text-right font-semibold">{item.totalAmount.toFixed(2)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {/* Bank Details + Amount in Words + Totals */}

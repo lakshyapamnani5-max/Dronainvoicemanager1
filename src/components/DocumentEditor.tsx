@@ -3270,8 +3270,8 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
               </Card>
             </div>
 
-            {/* Mobile Document Actions */}
-            <Card className="md:hidden">
+            {/* Bottom Document Actions (Desktop & Mobile) */}
+            <Card>
               <CardContent className="p-4 space-y-2.5">
                 <Button
                   type="button"
