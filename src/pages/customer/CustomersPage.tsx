@@ -797,17 +797,12 @@ export function CustomerDetailsPage({
       }
     }
 
-    // Desktop fallback: download PDF & open WhatsApp chat
+    // Desktop fallback: download PDF & open WhatsApp chat without pre-filled text
     pdf.save(fileName);
-    try {
-      await navigator.clipboard.writeText(summary);
-    } catch {
-      // ignore clipboard errors
-    }
     const rawPhone = (customer.phone || '').replace(/[^0-9]/g, '');
     const waUrl = rawPhone
-      ? `https://wa.me/${rawPhone.length === 10 ? '91' + rawPhone : rawPhone}?text=${encodeURIComponent(summary)}`
-      : `https://wa.me/?text=${encodeURIComponent(summary)}`;
+      ? `https://wa.me/${rawPhone.length === 10 ? '91' + rawPhone : rawPhone}`
+      : 'https://wa.me/';
     window.open(waUrl, '_blank', 'noopener,noreferrer');
     notify('success', 'Ledger PDF downloaded! Attach it in the opened WhatsApp chat.');
   };
