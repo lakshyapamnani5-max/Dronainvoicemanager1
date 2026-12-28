@@ -368,9 +368,13 @@ export async function shareInvoicePdfOnWhatsApp(
 
   let pdfFile: File | null = null;
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    const res = await generateThemePdfFromDom(record, normId, { returnFile: true });
-    if (res instanceof File) {
-      pdfFile = res;
+    try {
+      const res = await generateThemePdfFromDom(record, normId, { returnFile: true });
+      if (res instanceof File) {
+        pdfFile = res;
+      }
+    } catch {
+      // fallback below
     }
   }
 
@@ -378,8 +382,7 @@ export async function shareInvoicePdfOnWhatsApp(
     pdfFile &&
     typeof navigator !== 'undefined' &&
     typeof navigator.share === 'function' &&
-    typeof navigator.canShare === 'function' &&
-    navigator.canShare({ files: [pdfFile] })
+    (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [pdfFile] }))
   ) {
     await navigator.share({
       files: [pdfFile],
