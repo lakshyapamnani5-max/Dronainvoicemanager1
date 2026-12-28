@@ -1,8 +1,8 @@
 import * as React from 'react';
 import QRCode from 'qrcode';
 import type { Invoice, Quotation, TemplateId } from '../../shared/types';
-import { buildUpiPaymentUri } from '../../shared/gstCalculator';
-import { getCachedSession, subscribeTenantCache } from '../../lib/localCache';
+import { getCachedSession, getTenantEntry, subscribeTenantCache } from '../../lib/localCache';
+import { formatINR, buildUpiPaymentUri } from '../../shared/gstCalculator';
 import { mergeDocumentWithLiveSnapshotsSync } from '../../lib/liveSnapshots';
 import { getThemeById, normalizeTemplateId } from './invoiceThemeRegistry';
 
@@ -89,6 +89,24 @@ export function InvoicePreview({
 
   const Component = theme.component;
 
+  const previousOutstanding = React.useMemo(() => {
+    const custId = record.customerId || record.customerSnapshot?.id;
+    const tUid = record.userUid || tenantUid;
+    if (!custId || !tUid) return 0;
+    const entry = getTenantEntry(tUid);
+    return (entry.invoices || [])
+      .filter(
+        (i) =>
+          i.customerId === custId &&
+          i.id !== record.id &&
+          i.status !== 'cancelled' &&
+          i.status !== 'draft'
+      )
+      .reduce((sum, i) => sum + (Number(i.balanceDue) || 0), 0);
+  }, [record.customerId, record.customerSnapshot?.id, record.userUid, record.id, tenantUid]);
+
+  const currentDue = inv ? Number(inv.balanceDue ?? record.grandTotal) : Number(record.grandTotal) || 0;
+
   return (
     <div
       className={`invoice-preview-root relative ${
@@ -111,6 +129,12 @@ export function InvoicePreview({
         qrUrl={qrUrl}
         a4Ratio={a4Ratio}
       />
+      {previousOutstanding > 0 && activeTemplateId !== 'classic_trader' && (
+        <div className="mt-2 px-4 py-2 border border-zinc-300 bg-zinc-50 rounded text-xs flex flex-wrap items-center justify-between gap-4 font-semibold text-zinc-800">
+          <span>Previous Outstanding: {formatINR(previousOutstanding)}</span>
+          <span>Total Outstanding: {formatINR(previousOutstanding + currentDue)}</span>
+        </div>
+      )}
     </div>
   );
 }

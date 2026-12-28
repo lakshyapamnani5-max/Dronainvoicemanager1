@@ -75,8 +75,9 @@ async function loadLogoForPdf(
 
 async function generateThemePdfFromDom(
   record: Invoice,
-  normId: StandardTemplateId
-): Promise<boolean> {
+  normId: StandardTemplateId,
+  options?: { returnFile?: boolean }
+): Promise<File | boolean> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return false;
   }
@@ -331,7 +332,12 @@ async function generateThemePdfFromDom(
     }
 
     const safeNumber = (record.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_');
-    pdf.save(`${safeNumber}.pdf`);
+    const fileName = `${safeNumber}.pdf`;
+    if (options?.returnFile) {
+      const blob = pdf.output('blob');
+      return new File([blob], fileName, { type: 'application/pdf' });
+    }
+    pdf.save(fileName);
     return true;
   } catch (err) {
     console.warn('DOM theme PDF rendering failed, using vector PDF fallback:', err);
@@ -348,6 +354,61 @@ async function generateThemePdfFromDom(
       } catch {}
     }
   }
+}
+
+export async function shareInvoicePdfOnWhatsApp(
+  inputRecord: Invoice,
+  overrideTemplate?: TemplateId
+): Promise<'shared' | 'downloaded'> {
+  const record = (await resolveLatestDocumentForDownload(inputRecord)) as Invoice;
+  const profile = getCachedSession()?.businessProfile;
+  const resolvedTemplate =
+    overrideTemplate || record.templateId || profile?.defaultInvoiceTemplate || 'gst_theme_1';
+  const normId = normalizeTemplateId(resolvedTemplate);
+
+  let pdfFile: File | null = null;
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const res = await generateThemePdfFromDom(record, normId, { returnFile: true });
+    if (res instanceof File) {
+      pdfFile = res;
+    }
+  }
+
+  if (
+    pdfFile &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.share === 'function' &&
+    typeof navigator.canShare === 'function' &&
+    navigator.canShare({ files: [pdfFile] })
+  ) {
+    await navigator.share({
+      files: [pdfFile],
+      title: `Invoice ${record.invoiceNumber}`,
+    });
+    return 'shared';
+  }
+
+  // Fallback on desktop browsers that don't support Web Share API with files:
+  // Download the PDF and open the customer's WhatsApp chat without pre-filling text
+  if (pdfFile) {
+    const url = URL.createObjectURL(pdfFile);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = pdfFile.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } else {
+    await generateVectorInvoicePdf(record, normId);
+  }
+
+  const rawPhone = (record.customerSnapshot?.phone || '').replace(/[^0-9]/g, '');
+  const waUrl = rawPhone
+    ? `https://wa.me/${rawPhone.length === 10 ? '91' + rawPhone : rawPhone}`
+    : 'https://wa.me/';
+  window.open(waUrl, '_blank', 'noopener,noreferrer');
+  return 'downloaded';
 }
 
 export async function generateDocumentPdf(

@@ -70,16 +70,16 @@ export function ClassicTrader({
         {/* 3-Column Invoice Metadata & Copy Checkboxes */}
         <div className="grid grid-cols-1 sm:grid-cols-12 border-b border-black">
           <div className="sm:col-span-4 p-2 border-b sm:border-b-0 sm:border-r border-black space-y-1">
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2 whitespace-nowrap">
               <span className="font-semibold">{d.isInvoice ? 'Invoice No. :' : 'Quotation No. :'}</span>
               <span className="font-bold">{d.docNumber}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2 whitespace-nowrap">
               <span className="font-semibold">{d.isInvoice ? 'Invoice Date :' : 'Date :'}</span>
               <span className="font-bold">{d.docDate}</span>
             </div>
             {d.dueDate && (
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2 whitespace-nowrap">
                 <span>{d.isInvoice ? 'Due Date :' : 'Valid Until :'}</span>
                 <span>{d.dueDate}</span>
               </div>

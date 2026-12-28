@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { businessApi, cachedRead, customersApi, invoicesApi, paymentsApi } from '../../lib/api';
-import { generateDocumentPdf, generatePaymentReceiptPdf } from '../../lib/pdfGenerator';
+import { generateDocumentPdf, generatePaymentReceiptPdf, shareInvoicePdfOnWhatsApp } from '../../lib/pdfGenerator';
 import { exportToExcel, formatDate, formatDateTime } from '../../lib/utils';
 import { formatINR } from '../../shared/gstCalculator';
 import type { Customer, Invoice, Payment, PaymentMethod, TemplateId } from '../../shared/types';
@@ -400,15 +400,14 @@ export function InvoicesListPage({ navigate }: { navigate: (path: string) => voi
                         variant="outline"
                         className="text-emerald-700 hover:text-emerald-800 border-emerald-200 bg-emerald-50/50 dark:text-emerald-400 dark:border-emerald-800 dark:bg-emerald-950/20"
                         onClick={async () => {
-                          await generateDocumentPdf('invoice', inv, inv.templateId);
-                          const summary = `*Tax Invoice ${inv.invoiceNumber}*\nFrom: ${inv.businessSnapshot.businessName}\nAmount: ${formatINR(inv.grandTotal)}\nBalance Due: ${formatINR(inv.balanceDue)}\nDue Date: ${formatDate(inv.dueDate)}`;
-                          try { await navigator.clipboard.writeText(summary); } catch {}
-                          const rawPhone = (inv.customerSnapshot.phone || '').replace(/[^0-9]/g, '');
-                          const waUrl = rawPhone
-                            ? `https://wa.me/${rawPhone.length === 10 ? '91' + rawPhone : rawPhone}?text=${encodeURIComponent(summary)}`
-                            : `https://wa.me/?text=${encodeURIComponent(summary)}`;
-                          window.open(waUrl, '_blank', 'noopener,noreferrer');
-                          notify('success', 'PDF downloaded! Attach it in the opened WhatsApp chat.');
+                          try {
+                            const mode = await shareInvoicePdfOnWhatsApp(inv, inv.templateId);
+                            notify('success', mode === 'shared' ? 'Invoice PDF shared!' : 'PDF downloaded! Attach it in WhatsApp.');
+                          } catch (err) {
+                            if ((err as Error)?.name !== 'AbortError') {
+                              notify('error', 'Failed to share invoice PDF');
+                            }
+                          }
                         }}
                         aria-label="WhatsApp PDF"
                         title="Send PDF on WhatsApp"
@@ -522,15 +521,14 @@ export function InvoicesListPage({ navigate }: { navigate: (path: string) => voi
                             variant="ghost"
                             className="text-emerald-700 hover:text-emerald-800 dark:text-emerald-400"
                             onClick={async () => {
-                              await generateDocumentPdf('invoice', inv, inv.templateId);
-                              const summary = `*Tax Invoice ${inv.invoiceNumber}*\nFrom: ${inv.businessSnapshot.businessName}\nAmount: ${formatINR(inv.grandTotal)}\nBalance Due: ${formatINR(inv.balanceDue)}\nDue Date: ${formatDate(inv.dueDate)}`;
-                              try { await navigator.clipboard.writeText(summary); } catch {}
-                              const rawPhone = (inv.customerSnapshot.phone || '').replace(/[^0-9]/g, '');
-                              const waUrl = rawPhone
-                                ? `https://wa.me/${rawPhone.length === 10 ? '91' + rawPhone : rawPhone}?text=${encodeURIComponent(summary)}`
-                                : `https://wa.me/?text=${encodeURIComponent(summary)}`;
-                              window.open(waUrl, '_blank', 'noopener,noreferrer');
-                              notify('success', 'PDF downloaded! Attach it in the opened WhatsApp chat.');
+                              try {
+                                const mode = await shareInvoicePdfOnWhatsApp(inv, inv.templateId);
+                                notify('success', mode === 'shared' ? 'Invoice PDF shared!' : 'PDF downloaded! Attach it in WhatsApp.');
+                              } catch (err) {
+                                if ((err as Error)?.name !== 'AbortError') {
+                                  notify('error', 'Failed to share invoice PDF');
+                                }
+                              }
                             }}
                             title="Send PDF on WhatsApp"
                           >
@@ -921,17 +919,13 @@ export function InvoiceDetailsPage({
   };
 
   const handleShare = async () => {
-    const summary = `*Tax Invoice ${invoice.invoiceNumber}*\nFrom: ${invoice.businessSnapshot.businessName}\nAmount: ${formatINR(invoice.grandTotal)}\nBalance Due: ${formatINR(invoice.balanceDue)}\nDue Date: ${formatDate(invoice.dueDate)}`;
     try {
-      await navigator.clipboard.writeText(summary);
-      notify('success', 'Invoice details copied & opening WhatsApp...');
-      const rawPhone = (invoice.customerSnapshot.phone || '').replace(/[^0-9]/g, '');
-      const waUrl = rawPhone
-        ? `https://wa.me/${rawPhone.length === 10 ? '91' + rawPhone : rawPhone}?text=${encodeURIComponent(summary)}`
-        : `https://wa.me/?text=${encodeURIComponent(summary)}`;
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
-    } catch {
-      notify('error', 'Unable to access clipboard');
+      const mode = await shareInvoicePdfOnWhatsApp(invoice, selectedThemeId);
+      notify('success', mode === 'shared' ? 'Invoice PDF shared!' : 'PDF downloaded! Attach it in WhatsApp.');
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        notify('error', 'Failed to share invoice PDF');
+      }
     }
   };
 
