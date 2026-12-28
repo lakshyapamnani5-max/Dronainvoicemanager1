@@ -1,6 +1,16 @@
 import { Router } from 'express';
 import { db } from './db.ts';
 import {
+  getAllUserOpenWaAccess,
+  getPublicOpenWaSettings,
+  getUserOpenWaAccess,
+  listOpenWaLogs,
+  saveOpenWaSettings,
+  sendInvoiceDocumentViaOpenWa,
+  setUserOpenWaAccess,
+  testOpenWaConnection,
+} from './openwa.ts';
+import {
   createSession,
   extractToken,
   mapUserRow,
@@ -1405,4 +1415,114 @@ apiRouter.put('/admin/settings', requireAuth, requireSuperAdmin, (req, res) => {
   })();
 
   res.json({ settings: next });
+});
+
+// ==================== OpenWA WhatsApp Integration ====================
+
+function getOpenWaActor(req: any): { uid: string; isAdmin: boolean } | null {
+  if (req.auth?.actorUser) {
+    return {
+      uid: req.auth.effectiveUser.uid,
+      isAdmin: req.auth.actorUser.role === 'super_admin',
+    };
+  }
+  const uid = typeof req.headers['x-drona-uid'] === 'string' ? req.headers['x-drona-uid'].trim() : '';
+  const role = typeof req.headers['x-drona-role'] === 'string' ? req.headers['x-drona-role'].trim() : '';
+  if (uid) {
+    return { uid, isAdmin: role === 'super_admin' };
+  }
+  return null;
+}
+
+function requireOpenWaAdmin(req: any, res: any, next: any) {
+  const actor = getOpenWaActor(req);
+  if (!actor) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  if (!actor.isAdmin) {
+    res.status(403).json({ error: 'Admin access required' });
+    return;
+  }
+  req.openWaActor = actor;
+  next();
+}
+
+function requireOpenWaUser(req: any, res: any, next: any) {
+  const actor = getOpenWaActor(req);
+  if (!actor) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  req.openWaActor = actor;
+  next();
+}
+
+apiRouter.get('/admin/openwa/settings', requireOpenWaAdmin, (_req, res) => {
+  res.json({ settings: getPublicOpenWaSettings() });
+});
+
+apiRouter.post('/admin/openwa/settings', requireOpenWaAdmin, (req, res) => {
+  const { serverUrl, apiKey, sessionId, autoSendOnCreate } = req.body || {};
+  const settings = saveOpenWaSettings({ serverUrl, apiKey, sessionId, autoSendOnCreate });
+  res.json({ settings });
+});
+
+apiRouter.post('/admin/openwa/test', requireOpenWaAdmin, async (_req, res) => {
+  const result = await testOpenWaConnection();
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+apiRouter.get('/admin/openwa/access', requireOpenWaAdmin, (_req, res) => {
+  res.json({ userAccess: getAllUserOpenWaAccess() });
+});
+
+apiRouter.post('/admin/openwa/access/:uid', requireOpenWaAdmin, (req, res) => {
+  const allowed = Boolean(req.body?.allowed);
+  const userAccess = setUserOpenWaAccess(req.params.uid, allowed);
+  res.json({ userAccess });
+});
+
+apiRouter.get('/openwa/access', requireOpenWaUser, (req: any, res) => {
+  const { uid, isAdmin } = req.openWaActor;
+  const settings = getPublicOpenWaSettings();
+  res.json({
+    allowed: isAdmin || getUserOpenWaAccess(uid),
+    autoSendOnCreate: settings.autoSendOnCreate,
+    configured: Boolean(settings.serverUrl && settings.hasApiKey && settings.sessionId),
+  });
+});
+
+apiRouter.post('/openwa/send-invoice', requireOpenWaUser, async (req: any, res) => {
+  const { uid, isAdmin } = req.openWaActor;
+  if (!isAdmin && !getUserOpenWaAccess(uid)) {
+    res.status(403).json({ error: 'OpenWA WhatsApp API access is not enabled for this account.' });
+    return;
+  }
+
+  const { customerId, invoiceId, invoiceNumber, phone, pdfBase64, filename, caption, allowDuplicate } =
+    req.body || {};
+  if (!invoiceId || !invoiceNumber || !pdfBase64 || !filename) {
+    res.status(400).json({ error: 'Missing required invoice PDF payload.' });
+    return;
+  }
+
+  const result = await sendInvoiceDocumentViaOpenWa({
+    userUid: uid,
+    customerId: String(customerId || ''),
+    invoiceId: String(invoiceId),
+    invoiceNumber: String(invoiceNumber),
+    phone: String(phone || ''),
+    pdfBase64: String(pdfBase64),
+    filename: String(filename),
+    caption: caption ? String(caption) : undefined,
+    allowDuplicate: Boolean(allowDuplicate),
+  });
+
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+apiRouter.get('/openwa/logs', requireOpenWaUser, (req, res) => {
+  const invoiceId = typeof req.query.invoiceId === 'string' ? req.query.invoiceId : undefined;
+  res.json({ logs: listOpenWaLogs(invoiceId) });
 });

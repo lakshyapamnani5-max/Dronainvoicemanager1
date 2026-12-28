@@ -31,6 +31,7 @@ import {
   getCachedGstinLookup,
   listCachedGstinLookups,
   setCachedGstinLookup,
+  getCachedSession,
 } from './localCache';
 import {
   cachedRead,
@@ -442,4 +443,78 @@ export const adminApi = {
   listImpersonationHistory: () => rtdbService.adminListImpersonationHistory(),
   getSettings: () => rtdbService.adminGetSettings(),
   updateSettings: (payload: Partial<PlatformSettings>) => rtdbService.adminUpdateSettings(payload),
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const session = getCachedSession();
+  const authHeaders: Record<string, string> = {};
+  if (session?.actorUser?.uid) {
+    authHeaders['X-Drona-Uid'] = session.effectiveUser?.uid || session.actorUser.uid;
+    authHeaders['X-Drona-Role'] = session.actorUser.role || 'customer';
+  }
+  const res = await fetch(`/api${path}`, {
+    ...init,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders,
+      ...(init?.headers || {}),
+    },
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string; message?: string };
+  if (!res.ok) {
+    throw new Error(data.error || data.message || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export const openWaApi = {
+  getAdminSettings: () =>
+    request<{ settings: import('../shared/types').OpenWaSettings }>('/admin/openwa/settings'),
+  saveAdminSettings: (payload: {
+    serverUrl?: string;
+    apiKey?: string;
+    sessionId?: string;
+    autoSendOnCreate?: boolean;
+  }) =>
+    request<{ settings: import('../shared/types').OpenWaSettings }>('/admin/openwa/settings', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  testConnection: () =>
+    request<{ ok: boolean; message: string; sessionStatus?: string }>('/admin/openwa/test', {
+      method: 'POST',
+    }),
+  getUserAccessMap: () =>
+    request<{ userAccess: Record<string, boolean> }>('/admin/openwa/access'),
+  setUserAccess: (uid: string, allowed: boolean) =>
+    request<{ userAccess: Record<string, boolean> }>(`/admin/openwa/access/${uid}`, {
+      method: 'POST',
+      body: JSON.stringify({ allowed }),
+    }),
+  getMyAccess: () =>
+    request<{ allowed: boolean; autoSendOnCreate: boolean; configured: boolean }>('/openwa/access'),
+  sendInvoice: (payload: {
+    customerId: string;
+    invoiceId: string;
+    invoiceNumber: string;
+    phone: string;
+    pdfBase64: string;
+    filename: string;
+    caption?: string;
+    allowDuplicate?: boolean;
+  }) =>
+    request<{
+      ok: boolean;
+      alreadySent?: boolean;
+      log: import('../shared/types').OpenWaSendLog;
+      error?: string;
+    }>('/openwa/send-invoice', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getLogs: (invoiceId?: string) =>
+    request<{ logs: import('../shared/types').OpenWaSendLog[] }>(
+      `/openwa/logs${invoiceId ? `?invoiceId=${encodeURIComponent(invoiceId)}` : ''}`
+    ),
 };

@@ -16,8 +16,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { businessApi, cachedRead, customersApi, invoicesApi, paymentsApi } from '../../lib/api';
-import { generateDocumentPdf, generatePaymentReceiptPdf, shareInvoicePdfOnWhatsApp } from '../../lib/pdfGenerator';
+import { businessApi, cachedRead, customersApi, invoicesApi, openWaApi, paymentsApi } from '../../lib/api';
+import {
+  generateDocumentPdf,
+  generateInvoicePdfBase64,
+  generatePaymentReceiptPdf,
+  shareInvoicePdfOnWhatsApp,
+} from '../../lib/pdfGenerator';
 import { exportToExcel, formatDate, formatDateTime } from '../../lib/utils';
 import { formatINR } from '../../shared/gstCalculator';
 import type { Customer, Invoice, Payment, PaymentMethod, TemplateId } from '../../shared/types';
@@ -918,6 +923,56 @@ export function InvoiceDetailsPage({
     }
   };
 
+  const [openWaAccess, setOpenWaAccess] = React.useState(false);
+  const [sendingOpenWa, setSendingOpenWa] = React.useState(false);
+
+  React.useEffect(() => {
+    openWaApi
+      .getMyAccess()
+      .then((res) => setOpenWaAccess(Boolean(res.allowed && res.configured)))
+      .catch(() => {});
+  }, []);
+
+  const customerAllowsOpenWa = React.useMemo(() => {
+    if (!invoice || !tenantUid) return false;
+    const cust = cachedRead
+      .getTenantEntry(tenantUid)
+      .customers.find((c) => c.id === invoice.customerId);
+    return Boolean(cust?.allowOpenWa);
+  }, [invoice, tenantUid]);
+
+  const handleSendViaOpenWa = async () => {
+    if (!invoice) return;
+    setSendingOpenWa(true);
+    try {
+      const pdfData = await generateInvoicePdfBase64(invoice, selectedThemeId);
+      if (!pdfData) {
+        notify('error', 'Failed to generate invoice PDF');
+        return;
+      }
+      const res = await openWaApi.sendInvoice({
+        customerId: invoice.customerId,
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        phone: invoice.customerSnapshot.phone || '',
+        pdfBase64: pdfData.base64,
+        filename: pdfData.filename,
+        caption: `Invoice ${invoice.invoiceNumber} from ${invoice.businessSnapshot.businessName}`,
+      });
+      if (res.alreadySent) {
+        notify('success', `Invoice ${invoice.invoiceNumber} was already sent via OpenWA.`);
+      } else if (res.ok) {
+        notify('success', `Invoice ${invoice.invoiceNumber} PDF sent via OpenWA!`);
+      } else {
+        notify('error', res.error || 'OpenWA send failed');
+      }
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'OpenWA send failed');
+    } finally {
+      setSendingOpenWa(false);
+    }
+  };
+
   const handleShare = async () => {
     try {
       const mode = await shareInvoicePdfOnWhatsApp(invoice, selectedThemeId);
@@ -988,6 +1043,17 @@ export function InvoiceDetailsPage({
             <Share2 className="h-3.5 w-3.5 mr-1" />
             Share WhatsApp
           </Button>
+          {openWaAccess && customerAllowsOpenWa && (
+            <Button
+              size="sm"
+              disabled={sendingOpenWa}
+              onClick={handleSendViaOpenWa}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <Share2 className="h-3.5 w-3.5 mr-1" />
+              {sendingOpenWa ? 'Sending...' : 'Send via OpenWA'}
+            </Button>
+          )}
 
           {invoice.status !== 'cancelled' && invoice.amountPaid === 0 ? (
             <Button

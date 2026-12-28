@@ -80,6 +80,7 @@ export interface UserRecord {
   createdAt: string;
   updatedAt: string;
   lastLoginAt: string | null;
+  openWaAccess?: boolean;
 }
 
 export interface BusinessProfile {
@@ -125,6 +126,9 @@ export interface Customer {
   state: string;
   notes: string;
   archived: boolean;
+  allowOpenWa?: boolean;
+  openWaConsent?: boolean;
+  openWaConsentAt?: string;
   createdAt: string;
   updatedAt: string;
   totalSales?: number;
@@ -132,6 +136,29 @@ export interface Customer {
   outstandingBalance?: number;
   invoiceCount?: number;
   quotationCount?: number;
+}
+
+export interface OpenWaSettings {
+  serverUrl: string;
+  sessionId: string;
+  hasApiKey: boolean;
+  maskedApiKey?: string;
+  autoSendOnCreate: boolean;
+  updatedAt?: string;
+}
+
+export interface OpenWaSendLog {
+  id: string;
+  idempotencyKey: string;
+  userUid: string;
+  customerId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  phone: string;
+  status: 'pending' | 'sent' | 'failed';
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface LineItemInput {
@@ -523,6 +550,9 @@ export interface Supplier {
   stateCode: string;
   notes: string;
   archived: boolean;
+  allowOpenWa?: boolean;
+  openWaConsent?: boolean;
+  openWaConsentAt?: string;
   createdAt: string;
   updatedAt: string;
   totalPurchases?: number;

@@ -5,7 +5,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { cachedRead, customersApi, paymentsApi } from '../../lib/api';
 import { formatINR } from '../../shared/gstCalculator';
 import { INDIAN_STATES, getStateFromGstin } from '../../shared/indianStates';
-import type { Customer, Invoice, Payment, PaymentMethod, Quotation } from '../../shared/types';
+import type { Customer, CustomInvoiceLayout, Invoice, Payment, PaymentMethod, Quotation } from '../../shared/types';
+import { listCustomLayouts } from '../../lib/customLayoutService';
 import { formatDate } from '../../lib/utils';
 import { EmptyState } from '../../components/AppShell';
 import { InvoiceStatusLabel, QuotationStatusLabel } from '../../components/StatusText';
@@ -52,6 +53,8 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
     shippingAddress: '',
     state: 'Maharashtra',
     notes: '',
+    allowOpenWa: false,
+    openWaConsent: false,
   });
 
   const load = React.useCallback(async (silent = false) => {
@@ -115,6 +118,8 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
       shippingAddress: '',
       state: 'Maharashtra',
       notes: '',
+      allowOpenWa: false,
+      openWaConsent: false,
     });
     setModalOpen(true);
   };
@@ -131,6 +136,8 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
       shippingAddress: c.shippingAddress,
       state: c.state || 'Maharashtra',
       notes: c.notes,
+      allowOpenWa: Boolean(c.allowOpenWa),
+      openWaConsent: Boolean(c.openWaConsent),
     });
     setModalOpen(true);
   };
@@ -550,6 +557,27 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
             />
           </div>
 
+          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50/50 dark:bg-zinc-900/50">
+            <label className="flex items-center gap-2 text-xs font-medium text-zinc-800 dark:text-zinc-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.allowOpenWa}
+                onChange={(e) => setForm({ ...form, allowOpenWa: e.target.checked })}
+                className="h-4 w-4 accent-[#F57C00]"
+              />
+              Allow OpenWA sending (send invoice PDFs via WhatsApp API)
+            </label>
+            <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.openWaConsent}
+                onChange={(e) => setForm({ ...form, openWaConsent: e.target.checked })}
+                className="h-4 w-4 accent-[#F57C00]"
+              />
+              Customer WhatsApp consent recorded (required for automatic sending)
+            </label>
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
               Cancel
@@ -669,6 +697,14 @@ export function CustomerDetailsPage({
   const monthStartStr = `${todayStr.slice(0, 8)}01`;
   const [ledgerFrom, setLedgerFrom] = React.useState<string>(monthStartStr);
   const [ledgerTo, setLedgerTo] = React.useState<string>(todayStr);
+  const [defaultLayout, setDefaultLayout] = React.useState<CustomInvoiceLayout | null>(null);
+
+  React.useEffect(() => {
+    if (!tenantUid) return;
+    listCustomLayouts(tenantUid)
+      .then((layouts) => setDefaultLayout(layouts.find((l) => l.isDefault) || null))
+      .catch(() => {});
+  }, [tenantUid]);
   const [lumpsumAgainstInvoice, setLumpsumAgainstInvoice] = React.useState<boolean>(true);
 
   const unpaidInvoices = React.useMemo(
@@ -754,6 +790,7 @@ export function CustomerDetailsPage({
       toDate: ledgerTo,
       invoices,
       payments,
+      defaultLayout,
     });
     notify('success', `Ledger PDF downloaded (${fileName})`);
   };
@@ -767,6 +804,7 @@ export function CustomerDetailsPage({
       toDate: ledgerTo,
       invoices,
       payments,
+      defaultLayout,
     });
 
     const balLabel =

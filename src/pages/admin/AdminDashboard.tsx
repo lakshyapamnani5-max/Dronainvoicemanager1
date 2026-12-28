@@ -9,14 +9,14 @@ import {
   YAxis,
 } from 'recharts';
 import { Plus, ShieldCheck } from 'lucide-react';
-import { adminApi, cachedRead } from '../../lib/api';
+import { adminApi, cachedRead, openWaApi } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/utils';
 import { formatINR } from '../../shared/gstCalculator';
 import type { AdminDashboardData } from '../../shared/types';
 import { AccountStatusLabel } from '../../components/StatusText';
 import { Button } from '../../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
-import { Input } from '../../components/ui/input';
+import { Input, Label } from '../../components/ui/input';
 import { Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { useToast } from '../../components/ui/toast';
 
@@ -29,6 +29,60 @@ export function AdminDashboardPage({
 }) {
   const { notify } = useToast();
   const [range, setRange] = React.useState('all');
+  const [openWaUrl, setOpenWaUrl] = React.useState('');
+  const [openWaSessionId, setOpenWaSessionId] = React.useState('');
+  const [openWaApiKey, setOpenWaApiKey] = React.useState('');
+  const [openWaHasKey, setOpenWaHasKey] = React.useState(false);
+  const [openWaMaskedKey, setOpenWaMaskedKey] = React.useState('');
+  const [openWaAutoSend, setOpenWaAutoSend] = React.useState(false);
+  const [savingOpenWa, setSavingOpenWa] = React.useState(false);
+  const [testingOpenWa, setTestingOpenWa] = React.useState(false);
+
+  React.useEffect(() => {
+    openWaApi
+      .getAdminSettings()
+      .then((res) => {
+        setOpenWaUrl(res.settings.serverUrl || '');
+        setOpenWaSessionId(res.settings.sessionId || '');
+        setOpenWaHasKey(res.settings.hasApiKey);
+        setOpenWaMaskedKey(res.settings.maskedApiKey || '');
+        setOpenWaAutoSend(res.settings.autoSendOnCreate);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveOpenWa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingOpenWa(true);
+    try {
+      const res = await openWaApi.saveAdminSettings({
+        serverUrl: openWaUrl,
+        sessionId: openWaSessionId,
+        apiKey: openWaApiKey || undefined,
+        autoSendOnCreate: openWaAutoSend,
+      });
+      setOpenWaHasKey(res.settings.hasApiKey);
+      setOpenWaMaskedKey(res.settings.maskedApiKey || '');
+      setOpenWaApiKey('');
+      notify('success', 'OpenWA settings saved securely on server');
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to save OpenWA settings');
+    } finally {
+      setSavingOpenWa(false);
+    }
+  };
+
+  const handleTestOpenWa = async () => {
+    setTestingOpenWa(true);
+    try {
+      const res = await openWaApi.testConnection();
+      notify('success', res.message);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'OpenWA connection test failed');
+    } finally {
+      setTestingOpenWa(false);
+    }
+  };
   const [customStart, setCustomStart] = React.useState('');
   const [customEnd, setCustomEnd] = React.useState('');
   const readAdminSnap = React.useCallback(() => {
@@ -93,6 +147,73 @@ export function AdminDashboardPage({
 
   return (
     <div className="space-y-6">
+      {/* OpenWA WhatsApp API Settings (Admin Only) */}
+      <Card>
+        <CardHeader>
+          <CardTitle>OpenWA WhatsApp API Settings</CardTitle>
+          <CardDescription>
+            Configure your self-hosted OpenWA server (API key is stored securely on the server, never in the browser).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSaveOpenWa} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <Label>OpenWA Server URL</Label>
+                <Input
+                  value={openWaUrl}
+                  onChange={(e) => setOpenWaUrl(e.target.value)}
+                  placeholder="http://192.168.1.50:3001"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Session ID</Label>
+                <Input
+                  value={openWaSessionId}
+                  onChange={(e) => setOpenWaSessionId(e.target.value)}
+                  placeholder="default"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>
+                  API Key (X-API-Key){' '}
+                  {openWaHasKey ? (
+                    <span className="text-[11px] text-emerald-600 font-normal">
+                      Saved ({openWaMaskedKey})
+                    </span>
+                  ) : null}
+                </Label>
+                <Input
+                  type="password"
+                  value={openWaApiKey}
+                  onChange={(e) => setOpenWaApiKey(e.target.value)}
+                  placeholder={openWaHasKey ? 'Leave blank to keep existing key' : 'Enter X-API-Key'}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={openWaAutoSend}
+                  onChange={(e) => setOpenWaAutoSend(e.target.checked)}
+                  className="h-4 w-4 accent-[#F57C00]"
+                />
+                Automatically send invoice PDF via OpenWA after invoice creation (requires customer consent)
+              </label>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="outline" size="sm" disabled={testingOpenWa} onClick={handleTestOpenWa}>
+                  {testingOpenWa ? 'Testing...' : 'Test Connection'}
+                </Button>
+                <Button type="submit" size="sm" disabled={savingOpenWa}>
+                  {savingOpenWa ? 'Saving...' : 'Save OpenWA Settings'}
+                </Button>
+              </div>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full rounded-lg bg-zinc-100 p-1 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
           {[

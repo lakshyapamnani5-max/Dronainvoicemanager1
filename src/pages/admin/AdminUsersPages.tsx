@@ -10,7 +10,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { adminApi, cachedRead, type AdminUserRow } from '../../lib/api';
+import { adminApi, cachedRead, openWaApi, type AdminUserRow } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/utils';
 import { formatINR, fromPaise, toPaise } from '../../shared/gstCalculator';
 import { INDIAN_STATES } from '../../shared/indianStates';
@@ -711,6 +711,26 @@ export function AdminUserDetailsPage({
     }
   };
 
+  const [openWaAllowed, setOpenWaAllowed] = React.useState(false);
+
+  React.useEffect(() => {
+    openWaApi
+      .getUserAccessMap()
+      .then((res) => setOpenWaAllowed(Boolean(res.userAccess[uid])))
+      .catch(() => {});
+  }, [uid]);
+
+  const handleToggleOpenWa = async () => {
+    try {
+      const next = !openWaAllowed;
+      await openWaApi.setUserAccess(uid, next);
+      setOpenWaAllowed(next);
+      notify('success', `WhatsApp API access ${next ? 'enabled' : 'disabled'}`);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Failed to update WhatsApp API access');
+    }
+  };
+
   const handleToggleStatus = async () => {
     const next = user.status === 'active' ? 'inactive' : 'active';
     await adminApi.setUserStatus(uid, next);
@@ -739,6 +759,14 @@ export function AdminUserDetailsPage({
           </Button>
           <Button variant="outline" size="sm" onClick={handleToggleStatus}>
             {user.status === 'active' ? 'Deactivate' : 'Activate'}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleToggleOpenWa}
+            className={openWaAllowed ? 'border-emerald-300 text-emerald-700 bg-emerald-50/60' : ''}
+          >
+            WhatsApp API: {openWaAllowed ? 'Enabled' : 'Disabled'}
           </Button>
           <Button size="sm" onClick={handleImpersonate}>
             <UserCheck className="h-4 w-4" />

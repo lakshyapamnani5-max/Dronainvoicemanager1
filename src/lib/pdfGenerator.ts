@@ -356,6 +356,31 @@ async function generateThemePdfFromDom(
   }
 }
 
+export async function generateInvoicePdfBase64(
+  inputRecord: Invoice,
+  overrideTemplate?: TemplateId
+): Promise<{ base64: string; filename: string } | null> {
+  const record = (await resolveLatestDocumentForDownload(inputRecord)) as Invoice;
+  const profile = getCachedSession()?.businessProfile;
+  const resolvedTemplate =
+    overrideTemplate || record.templateId || profile?.defaultInvoiceTemplate || 'gst_theme_1';
+  const normId = normalizeTemplateId(resolvedTemplate);
+
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const res = await generateThemePdfFromDom(record, normId, { returnFile: true });
+    if (res instanceof File) {
+      const buf = await res.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return { base64: btoa(binary), filename: res.name };
+    }
+  }
+  return null;
+}
+
 export async function shareInvoicePdfOnWhatsApp(
   inputRecord: Invoice,
   overrideTemplate?: TemplateId
@@ -1916,6 +1941,7 @@ export interface CustomerLedgerPdfInput {
   toDate: string;   // YYYY-MM-DD
   invoices: Invoice[];
   payments: Payment[];
+  defaultLayout?: import('../shared/types').CustomInvoiceLayout | null;
 }
 
 function formatLedgerShortDate(iso: string): string {
@@ -1946,7 +1972,7 @@ export function buildCustomerLedgerPdf(input: CustomerLedgerPdfInput): {
   fileName: string;
   closingBalance: number;
 } {
-  const { businessName, customerName, fromDate, toDate, invoices, payments } = input;
+  const { businessName, customerName, fromDate, toDate, invoices, payments, defaultLayout } = input;
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = pdf.internal.pageSize.getWidth(); // 210
   const pageH = pdf.internal.pageSize.getHeight(); // 297
@@ -1954,7 +1980,11 @@ export function buildCustomerLedgerPdf(input: CustomerLedgerPdfInput): {
   const rightM = 7;
   const tableW = pageW - leftM - rightM; // 196mm
 
-  // Column x-positions (right edge for right-aligned, left edge for left-aligned)
+  // Derive middle item columns from user's default custom layout (or fallback to standard)
+  const customMiddleCols = (defaultLayout?.columns || [])
+    .filter((c) => c.visible !== false && c.symbol !== 'sr_no')
+    .slice(0, 5);
+
   const col = {
     dateL: leftM,
     descL: leftM + 18,
@@ -1967,6 +1997,23 @@ export function buildCustomerLedgerPdf(input: CustomerLedgerPdfInput): {
     creditR: leftM + 174,
     balR: leftM + tableW,
   };
+
+  const midHeaders =
+    customMiddleCols.length >= 2
+      ? {
+          prod: customMiddleCols[0]?.label || 'Product',
+          c1: customMiddleCols[1]?.label || 'Carton',
+          c2: customMiddleCols[2]?.label || 'Qty',
+          c3: customMiddleCols[3]?.label || 'Rate',
+          c4: customMiddleCols[4]?.label || 'Total',
+        }
+      : {
+          prod: 'Product',
+          c1: 'Carton',
+          c2: 'Qty',
+          c3: 'Rate',
+          c4: 'Total',
+        };
 
   const drawHeader = (isFirstPage: boolean): number => {
     let y = 12;
@@ -2001,11 +2048,11 @@ export function buildCustomerLedgerPdf(input: CustomerLedgerPdfInput): {
     pdf.setTextColor(0, 0, 0);
     pdf.text('Date', col.dateL + 1, y);
     pdf.text('Description', col.descL, y);
-    pdf.text('Product', col.prodL + 12, y);
-    pdf.text('Carton', col.cartonR, y, { align: 'right' });
-    pdf.text('Qty', col.qtyR, y, { align: 'right' });
-    pdf.text('Rate', col.rateR, y, { align: 'right' });
-    pdf.text('Total', col.totalR, y, { align: 'right' });
+    pdf.text(midHeaders.prod.slice(0, 14), col.prodL + 12, y);
+    pdf.text(midHeaders.c1.slice(0, 8), col.cartonR, y, { align: 'right' });
+    pdf.text(midHeaders.c2.slice(0, 8), col.qtyR, y, { align: 'right' });
+    pdf.text(midHeaders.c3.slice(0, 8), col.rateR, y, { align: 'right' });
+    pdf.text(midHeaders.c4.slice(0, 8), col.totalR, y, { align: 'right' });
     pdf.text('Debit', col.debitR, y, { align: 'right' });
     pdf.text('Credit', col.creditR, y, { align: 'right' });
     pdf.text('Balance', col.balR - 3, y, { align: 'right' });
