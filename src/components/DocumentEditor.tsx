@@ -214,6 +214,8 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
   const [savingMode, setSavingMode] = React.useState<'draft' | 'issue' | 'download' | null>(null);
   const [viewMode, setViewMode] = React.useState<ViewMode>('editor');
   const [metadataOpen, setMetadataOpen] = React.useState(false);
+  const [logoUpiOpen, setLogoUpiOpen] = React.useState(false);
+  const [customerDetailsOpen, setCustomerDetailsOpen] = React.useState(false);
   const datalistNavigatingRef = React.useRef(false);
   const [fullPreviewOpen, setFullPreviewOpen] = React.useState(false);
 
@@ -1422,14 +1424,23 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
               {/* Ask for Business Logo & (UPI QR on Invoices / Prepared By on Quotations) */}
               <Card className="lg:col-span-5 order-2 lg:order-1">
-                <CardHeader className="pb-3">
-                  <CardTitle>
-                    {docType === 'invoice'
-                      ? 'Business Logo & UPI QR'
-                      : 'Business Logo & Proposal Header'}
+                <CardHeader
+                  className="pb-3 cursor-pointer select-none"
+                  onClick={() => setLogoUpiOpen((o) => !o)}
+                >
+                  <CardTitle className="flex items-center justify-between gap-2">
+                    <span>
+                      {docType === 'invoice'
+                        ? 'Business Logo & UPI QR'
+                        : 'Business Logo & Proposal Header'}
+                    </span>
+                    <span className="text-[11px] font-normal text-zinc-500">
+                      ({logoUpiOpen ? 'Click to collapse' : 'Click to expand'})
+                    </span>
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-3">
+                {logoUpiOpen && (
+                  <CardContent className="space-y-3">
                   <div className="flex items-center gap-3.5">
                     {logoDataUrl ? (
                       <div className="relative h-16 w-24 shrink-0 rounded-lg border border-zinc-200 bg-white p-1.5 flex items-center justify-center dark:border-zinc-800">
@@ -1564,40 +1575,48 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                       {profile?.state}
                     </div>
                   </div>
-                </CardContent>
+                  </CardContent>
+                )}
               </Card>
 
               {/* Customer Details */}
               <Card className="lg:col-span-7 order-1 lg:order-2">
-                <CardHeader className="flex flex-row items-center justify-between pb-3">
-                  <CardTitle>Customer Details</CardTitle>
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle
+                    className="flex items-center gap-2 cursor-pointer select-none"
+                    onClick={() => setCustomerDetailsOpen((o) => !o)}
+                  >
+                    <span>Customer Details</span>
+                    {selectedCustomer && (
+                      <span className="text-[11px] font-normal text-zinc-500">
+                        ({customerDetailsOpen ? 'Hide info' : 'Show info'})
+                      </span>
+                    )}
+                  </CardTitle>
                   <Button size="sm" variant="ghost" onClick={() => setQuickCustOpen(true)}>
                     <Plus className="h-3.5 w-3.5" />
                     New Customer
                   </Button>
                 </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="space-y-1">
-                    <Label>Select Customer *</Label>
-                    <Select
-                      value={customerId}
-                      onChange={(e) => {
-                        const id = e.target.value;
-                        setCustomerId(id);
-                        const found = customers.find((c) => c.id === id);
-                        if (found?.state) setPlaceOfSupply(found.state);
-                      }}
-                    >
-                      <option value="">-- Choose a customer --</option>
-                      {customers.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.companyName ? `${c.companyName} (${c.name})` : c.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
+                <CardContent className="space-y-2.5">
+                  <Select
+                    value={customerId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setCustomerId(id);
+                      const found = customers.find((c) => c.id === id);
+                      if (found?.state) setPlaceOfSupply(found.state);
+                    }}
+                  >
+                    <option value="">-- Choose a customer --</option>
+                    {customers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.companyName ? `${c.companyName} (${c.name})` : c.name}
+                      </option>
+                    ))}
+                  </Select>
 
-                  {selectedCustomer ? (
+                  {selectedCustomer && customerDetailsOpen ? (
                     <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs space-y-1 dark:border-zinc-800 dark:bg-zinc-950">
                       <div className="font-semibold text-zinc-900 dark:text-zinc-100">
                         {selectedCustomer.companyName || selectedCustomer.name}
