@@ -705,7 +705,37 @@ export function CustomerDetailsPage({
       .then((layouts) => setDefaultLayout(layouts.find((l) => l.isDefault) || null))
       .catch(() => {});
   }, [tenantUid]);
-  const [lumpsumAgainstInvoice, setLumpsumAgainstInvoice] = React.useState<boolean>(true);
+  const toggleStorageKey = `drona_lumpsum_against_invoice_${tenantUid || 'default'}`;
+  const [lumpsumAgainstInvoice, setLumpsumAgainstInvoice] = React.useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(toggleStorageKey);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const handleToggleLumpsumMode = (checked: boolean) => {
+    setLumpsumAgainstInvoice(checked);
+    try {
+      localStorage.setItem(toggleStorageKey, String(checked));
+    } catch {}
+  };
+
+  const groupedPayments = React.useMemo(() => {
+    const map = new Map<string, { date: string; mode: string; amount: number }>();
+    for (const p of payments) {
+      const d = (p.paymentDate || '').slice(0, 10);
+      const mode = p.paymentMethod || 'Cash';
+      const key = `${d}|${mode}`;
+      const prev = map.get(key);
+      if (prev) {
+        prev.amount += Number(p.amount) || 0;
+      } else {
+        map.set(key, { date: d, mode, amount: Number(p.amount) || 0 });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+  }, [payments]);
 
   const unpaidInvoices = React.useMemo(
     () =>
@@ -961,7 +991,7 @@ export function CustomerDetailsPage({
             <input
               type="checkbox"
               checked={lumpsumAgainstInvoice}
-              onChange={(e) => setLumpsumAgainstInvoice(e.target.checked)}
+              onChange={(e) => handleToggleLumpsumMode(e.target.checked)}
               className="h-4 w-4 accent-[#F57C00]"
             />
             Lumpsum Against Invoice
@@ -979,9 +1009,7 @@ export function CustomerDetailsPage({
                   <TableHead>Due Date</TableHead>
                   {lumpsumAgainstInvoice && <TableHead>Status</TableHead>}
                   <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="text-right">
-                    {lumpsumAgainstInvoice ? 'Balance' : 'Outstanding'}
-                  </TableHead>
+                  {lumpsumAgainstInvoice && <TableHead className="text-right">Balance</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1002,9 +1030,11 @@ export function CustomerDetailsPage({
                     <TableCell className="text-right font-mono tabular-nums">
                       {formatINR(inv.grandTotal)}
                     </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums font-semibold">
-                      {formatINR(inv.balanceDue)}
-                    </TableCell>
+                    {lumpsumAgainstInvoice && (
+                      <TableCell className="text-right font-mono tabular-nums font-semibold">
+                        {formatINR(inv.balanceDue)}
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -1057,12 +1087,14 @@ export function CustomerDetailsPage({
 
         <Card>
           <CardHeader>
-            <CardTitle>Payment Ledger ({payments.length})</CardTitle>
+            <CardTitle>
+              Payment Ledger ({lumpsumAgainstInvoice ? payments.length : groupedPayments.length})
+            </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             {payments.length === 0 ? (
               <div className="p-6 text-xs text-zinc-500">No payments recorded yet.</div>
-            ) : (
+            ) : lumpsumAgainstInvoice ? (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -1080,6 +1112,27 @@ export function CustomerDetailsPage({
                       <TableCell className="text-xs">{p.paymentMethod}</TableCell>
                       <TableCell className="text-right font-mono tabular-nums text-emerald-600 font-semibold">
                         {formatINR(p.amount)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Mode</TableHead>
+                    <TableHead className="text-right">Paid Amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {groupedPayments.map((gp, i) => (
+                    <TableRow key={`${gp.date}-${gp.mode}-${i}`}>
+                      <TableCell className="font-mono text-xs">{formatDate(gp.date)}</TableCell>
+                      <TableCell className="text-xs">{gp.mode}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums text-emerald-600 font-semibold">
+                        {formatINR(gp.amount)}
                       </TableCell>
                     </TableRow>
                   ))}

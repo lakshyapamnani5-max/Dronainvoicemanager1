@@ -214,6 +214,7 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
   const [savingMode, setSavingMode] = React.useState<'draft' | 'issue' | 'download' | null>(null);
   const [viewMode, setViewMode] = React.useState<ViewMode>('editor');
   const [metadataOpen, setMetadataOpen] = React.useState(false);
+  const datalistNavigatingRef = React.useRef(false);
   const [fullPreviewOpen, setFullPreviewOpen] = React.useState(false);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -1994,6 +1995,32 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
               )}
             </Card>
 
+            {/* Quick Date Bar above Line Items */}
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <Label className="text-xs whitespace-nowrap">
+                  {docType === 'invoice' ? 'Invoice Date' : 'Quotation Date'}
+                </Label>
+                <Input
+                  type="date"
+                  value={docDate}
+                  onChange={(e) => setDocDate(e.target.value)}
+                  className="h-8 text-xs w-auto"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <Label className="text-xs whitespace-nowrap">
+                  {docType === 'invoice' ? 'Due Date' : 'Valid Until'}
+                </Label>
+                <Input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="h-8 text-xs w-auto"
+                />
+              </div>
+            </div>
+
             {/* Line Items Table (Desktop) + Card Builder (Mobile) */}
             <Card>
               <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-2 pb-3">
@@ -2043,10 +2070,18 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
               <CardContent
                 className="p-0"
                 onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return;
                   const target = e.target as HTMLElement;
                   const tag = target?.tagName?.toLowerCase();
+                  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && tag === 'input' && target.getAttribute('list')) {
+                    datalistNavigatingRef.current = true;
+                    return;
+                  }
+                  if (e.key !== 'Enter') return;
                   if (tag !== 'input' && tag !== 'select') return;
+                  if (datalistNavigatingRef.current && target.getAttribute('list')) {
+                    datalistNavigatingRef.current = false;
+                    return;
+                  }
                   e.preventDefault();
                   const container = e.currentTarget;
                   const focusables = Array.from(
