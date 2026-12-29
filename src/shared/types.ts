@@ -126,6 +126,7 @@ export interface Customer {
   state: string;
   notes: string;
   archived: boolean;
+  openingBalance?: number;
   allowOpenWa?: boolean;
   openWaConsent?: boolean;
   openWaConsentAt?: string;
@@ -550,6 +551,7 @@ export interface Supplier {
   stateCode: string;
   notes: string;
   archived: boolean;
+  openingBalance?: number;
   allowOpenWa?: boolean;
   openWaConsent?: boolean;
   openWaConsentAt?: string;

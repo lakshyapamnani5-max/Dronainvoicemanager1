@@ -53,6 +53,7 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
     shippingAddress: '',
     state: 'Maharashtra',
     notes: '',
+    openingBalance: 0,
     allowOpenWa: false,
     openWaConsent: false,
   });
@@ -118,6 +119,7 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
       shippingAddress: '',
       state: 'Maharashtra',
       notes: '',
+      openingBalance: 0,
       allowOpenWa: false,
       openWaConsent: false,
     });
@@ -136,6 +138,7 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
       shippingAddress: c.shippingAddress,
       state: c.state || 'Maharashtra',
       notes: c.notes,
+      openingBalance: Number(c.openingBalance) || 0,
       allowOpenWa: Boolean(c.allowOpenWa),
       openWaConsent: Boolean(c.openWaConsent),
     });
@@ -549,12 +552,26 @@ export function CustomersPage({ navigate }: { navigate: (path: string) => void }
               placeholder="Leave blank to match billing address"
             />
           </div>
-          <div className="space-y-1">
-            <Label>Notes</Label>
-            <Input
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label>Opening Balance (INR)</Label>
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                value={form.openingBalance}
+                onChange={(e) => setForm({ ...form, openingBalance: Number(e.target.value) || 0 })}
+                placeholder="0.00"
+                className="font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Notes</Label>
+              <Input
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              />
+            </div>
           </div>
 
           <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 p-3 space-y-2 bg-zinc-50/50 dark:bg-zinc-900/50">
@@ -821,6 +838,7 @@ export function CustomerDetailsPage({
       invoices,
       payments,
       defaultLayout,
+      openingBalance: Number(customer.openingBalance) || 0,
     });
     notify('success', `Ledger PDF downloaded (${fileName})`);
   };
@@ -835,6 +853,7 @@ export function CustomerDetailsPage({
       invoices,
       payments,
       defaultLayout,
+      openingBalance: Number(customer.openingBalance) || 0,
     });
 
     const balLabel =
@@ -975,7 +994,7 @@ export function CustomerDetailsPage({
         <Card className="p-4 sm:p-5">
           <div className="text-xs text-zinc-500">Outstanding Balance</div>
           <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#F57C00] truncate">
-            {formatINR(customer.outstandingBalance || 0)}
+            {formatINR((customer.outstandingBalance || 0) + (Number(customer.openingBalance) || 0))}
           </div>
         </Card>
       </div>

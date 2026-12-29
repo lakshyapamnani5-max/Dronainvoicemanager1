@@ -1942,6 +1942,7 @@ export interface CustomerLedgerPdfInput {
   invoices: Invoice[];
   payments: Payment[];
   defaultLayout?: import('../shared/types').CustomInvoiceLayout | null;
+  openingBalance?: number;
 }
 
 function formatLedgerShortDate(iso: string): string {
@@ -2079,8 +2080,8 @@ export function buildCustomerLedgerPdf(input: CustomerLedgerPdfInput): {
   // Filter non-cancelled, non-draft invoices
   const validInvoices = invoices.filter((i) => i.status !== 'cancelled' && i.status !== 'draft');
 
-  // Compute opening balance prior to fromDate
-  let openingBalance = 0;
+  // Compute opening balance prior to fromDate (including customer's initial openingBalance)
+  let openingBalance = Number(input.openingBalance) || 0;
   for (const inv of validInvoices) {
     const d = (inv.invoiceDate || '').slice(0, 10);
     if (d && d < fromKey) {
