@@ -2108,15 +2108,6 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                     <Plus className="h-3.5 w-3.5 text-zinc-500" />
                     <span>+ Standard Item</span>
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={addFurnitureItem}
-                    className="bg-amber-600 hover:bg-amber-700 text-white font-semibold shadow-xs"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>+ Furniture Preset</span>
-                  </Button>
                 </div>
               </CardHeader>
               <datalist id="drona-rate-card-names">
@@ -2126,6 +2117,12 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
               </datalist>
               <CardContent
                 className="p-0"
+                onFocusCapture={(e) => {
+                  const target = e.target as HTMLElement;
+                  if (target?.tagName?.toLowerCase() === 'input' && target.getAttribute('list') === 'drona-rate-card-names') {
+                    window.dispatchEvent(new CustomEvent('drona:collapse-sidebar'));
+                  }
+                }}
                 onKeyDown={(e) => {
                   const target = e.target as HTMLElement;
                   const tag = target?.tagName?.toLowerCase();
@@ -2738,15 +2735,6 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                             <Plus className="h-3.5 w-3.5 text-zinc-500" />
                             + Add Standard Item
                           </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={addFurnitureItem}
-                            className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-xs"
-                          >
-                            <Sparkles className="h-3.5 w-3.5" />
-                            + Add Furniture Preset Item
-                          </Button>
                         </div>
                         <Button
                           type="button"
@@ -3249,15 +3237,6 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                           >
                             <Plus className="h-3.5 w-3.5 text-zinc-500" />
                             + Add Standard Item
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={addFurnitureItem}
-                            className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-xs"
-                          >
-                            <Sparkles className="h-3.5 w-3.5" />
-                            + Add Furniture Preset Item
                           </Button>
                         </div>
                         <Button

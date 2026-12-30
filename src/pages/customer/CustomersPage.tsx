@@ -761,6 +761,73 @@ export function CustomerDetailsPage({
     return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
   }, [payments]);
 
+  const accountLedgerRows = React.useMemo(() => {
+    const openBal = Number(customer.openingBalance) || 0;
+    type Ev = { date: string; kind: 'sale' | 'receipt'; desc: string; debit: number; credit: number };
+    const evs: Ev[] = [];
+
+    for (const inv of invoices) {
+      if (inv.status === 'cancelled' || inv.status === 'draft') continue;
+      evs.push({
+        date: (inv.invoiceDate || '').slice(0, 10),
+        kind: 'sale',
+        desc: 'Sale',
+        debit: Number(inv.grandTotal) || 0,
+        credit: 0,
+      });
+    }
+
+    for (const gp of groupedPayments) {
+      evs.push({
+        date: gp.date,
+        kind: 'receipt',
+        desc: `Receipt (${gp.mode})`,
+        debit: 0,
+        credit: gp.amount,
+      });
+    }
+
+    evs.sort((a, b) => {
+      const cmp = a.date.localeCompare(b.date);
+      if (cmp !== 0) return cmp;
+      return a.kind === 'sale' ? -1 : 1;
+    });
+
+    let running = openBal;
+    const rows: Array<{
+      date: string;
+      desc: string;
+      debit: number;
+      credit: number;
+      balance: number;
+      isOpening?: boolean;
+    }> = [];
+
+    if (openBal !== 0) {
+      rows.push({
+        date: '',
+        desc: 'Opening Balance',
+        debit: openBal > 0 ? openBal : 0,
+        credit: openBal < 0 ? Math.abs(openBal) : 0,
+        balance: running,
+        isOpening: true,
+      });
+    }
+
+    for (const ev of evs) {
+      running = running + ev.debit - ev.credit;
+      rows.push({
+        date: ev.date,
+        desc: ev.desc,
+        debit: ev.debit,
+        credit: ev.credit,
+        balance: running,
+      });
+    }
+
+    return rows;
+  }, [invoices, groupedPayments, customer.openingBalance]);
+
   const unpaidInvoices = React.useMemo(
     () =>
       invoices
@@ -1036,12 +1103,20 @@ export function CustomerDetailsPage({
         </Card>
       </div>
 
-      {/* Invoices */}
+      {/* Invoices / Account Ledger */}
       <Card>
         <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <CardTitle>Invoice History ({invoices.length})</CardTitle>
-            <CardDescription>All issued and draft invoices for this customer</CardDescription>
+            <CardTitle>
+              {lumpsumAgainstInvoice
+                ? `Invoice History (${invoices.length})`
+                : `Account Ledger (${accountLedgerRows.length})`}
+            </CardTitle>
+            <CardDescription>
+              {lumpsumAgainstInvoice
+                ? 'All issued and draft invoices for this customer'
+                : 'Chronological account statement showing billed, paid, and remaining balance'}
+            </CardDescription>
           </div>
           <label className="flex items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer select-none">
             <input
@@ -1054,7 +1129,42 @@ export function CustomerDetailsPage({
           </label>
         </CardHeader>
         <CardContent className="p-0">
-          {invoices.length === 0 ? (
+          {!lumpsumAgainstInvoice ? (
+            accountLedgerRows.length === 0 ? (
+              <div className="p-6 text-xs text-zinc-500">No transactions yet.</div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead className="text-right">Debit (Billed)</TableHead>
+                    <TableHead className="text-right">Paid Amount</TableHead>
+                    <TableHead className="text-right">Amount Remaining</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {accountLedgerRows.map((row, idx) => (
+                    <TableRow key={idx}>
+                      <TableCell className="font-mono text-xs">
+                        {row.isOpening ? '-' : formatDate(row.date)}
+                      </TableCell>
+                      <TableCell className="text-xs font-medium">{row.desc}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums text-xs">
+                        {row.debit > 0 ? formatINR(row.debit) : '-'}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums text-xs text-emerald-600 font-semibold">
+                        {row.credit > 0 ? formatINR(row.credit) : '-'}
+                      </TableCell>
+                      <TableCell className="text-right font-mono tabular-nums text-xs font-bold">
+                        {formatINR(Math.abs(row.balance))} {row.balance >= 0 ? 'Dr' : 'Cr'}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )
+          ) : invoices.length === 0 ? (
             <div className="p-6 text-xs text-zinc-500">No invoices yet.</div>
           ) : (
             <Table>

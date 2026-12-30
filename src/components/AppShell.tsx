@@ -15,6 +15,8 @@ import {
   LayoutTemplate,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Moon,
   Package,
   Plus,
@@ -131,6 +133,19 @@ export function AppShell({
   const { theme, toggleTheme } = useTheme();
   const { notify } = useToast();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false);
+
+  React.useEffect(() => {
+    if (currentPath === '/invoices/new' || /^\/invoices\/[^/]+\/edit/.test(currentPath)) {
+      setSidebarCollapsed(true);
+    }
+  }, [currentPath]);
+
+  React.useEffect(() => {
+    const handler = () => setSidebarCollapsed(true);
+    window.addEventListener('drona:collapse-sidebar', handler);
+    return () => window.removeEventListener('drona:collapse-sidebar', handler);
+  }, []);
   const [moreSheetOpen, setMoreSheetOpen] = React.useState(false);
   const [notifOpen, setNotifOpen] = React.useState(false);
   const tenantUid = session?.effectiveUser.role === 'business' ? session.effectiveUser.uid : '';
@@ -352,9 +367,19 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 no-print">
-        <div className="sticky top-0 h-screen">{sidebarContent}</div>
-      </aside>
+      {!sidebarCollapsed && (
+        <aside className="hidden lg:block w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 no-print">
+          <div className="sticky top-0 h-screen">{sidebarContent}</div>
+        </aside>
+      )}
+      <button
+        type="button"
+        onClick={() => setSidebarCollapsed((c) => !c)}
+        title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+        className="hidden lg:flex fixed bottom-4 left-3 z-40 items-center justify-center h-8 w-8 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 shadow-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 no-print"
+      >
+        {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+      </button>
 
       {/* Mobile Drawer */}
       {mobileOpen ? (
