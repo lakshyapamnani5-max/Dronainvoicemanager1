@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Archive, ArchiveRestore, CreditCard, Download, Edit2, Eye, Plus, Search, Share2, ShieldCheck, Users } from 'lucide-react';
+import { Archive, ArchiveRestore, CreditCard, Download, Edit2, Eye, Lock, Plus, Search, Share2, ShieldCheck, Unlock, Users } from 'lucide-react';
+import { getLockedInvoiceDate, setLockedInvoiceDate } from '../../lib/dateLock';
 import { buildCustomerLedgerPdf, generateCustomerLedgerPdf } from '../../lib/pdfGenerator';
 import { useAuth } from '../../contexts/AuthContext';
 import { cachedRead, customersApi, paymentsApi } from '../../lib/api';
@@ -714,6 +715,12 @@ export function CustomerDetailsPage({
   const monthStartStr = `${todayStr.slice(0, 8)}01`;
   const [ledgerFrom, setLedgerFrom] = React.useState<string>(monthStartStr);
   const [ledgerTo, setLedgerTo] = React.useState<string>(todayStr);
+  const [lockedDate, setLockedDate] = React.useState<string>(
+    () => getLockedInvoiceDate(tenantUid) || todayStr
+  );
+  const [isDateLocked, setIsDateLocked] = React.useState<boolean>(() =>
+    Boolean(getLockedInvoiceDate(tenantUid))
+  );
   const [defaultLayout, setDefaultLayout] = React.useState<CustomInvoiceLayout | null>(null);
 
   React.useEffect(() => {
@@ -971,6 +978,36 @@ export function CustomerDetailsPage({
           <Button variant="outline" size="sm" onClick={() => navigate('/customers')}>
             All Customers
           </Button>
+          <div className="flex items-center gap-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2 py-1">
+            <input
+              type="date"
+              value={lockedDate}
+              onChange={(e) => {
+                const next = e.target.value;
+                setLockedDate(next);
+                if (isDateLocked) setLockedInvoiceDate(tenantUid, next);
+              }}
+              className="bg-transparent text-xs text-zinc-800 dark:text-zinc-200 outline-none"
+              title="Date for new invoices"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isDateLocked;
+                setIsDateLocked(next);
+                setLockedInvoiceDate(tenantUid, next ? lockedDate : null);
+                notify('success', next ? `Invoice date locked to ${lockedDate}` : 'Invoice date unlocked');
+              }}
+              className={`p-1 rounded ${
+                isDateLocked
+                  ? 'bg-amber-600 text-white'
+                  : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+              }`}
+              title={isDateLocked ? 'Date Locked (click to unlock)' : 'Lock date for New Invoice'}
+            >
+              {isDateLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+            </button>
+          </div>
           <Button size="sm" onClick={() => navigate('/invoices/new')}>
             <Plus className="h-4 w-4" />
             New Invoice

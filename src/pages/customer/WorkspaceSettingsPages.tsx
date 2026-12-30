@@ -2,6 +2,7 @@ import * as React from 'react';
 import { CheckCircle2, Upload } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { authApi, businessApi, cachedRead } from '../../lib/api';
+import { getShowDueDateInEditor, setShowDueDateInEditor } from '../../lib/dateLock';
 import { INDIAN_STATES } from '../../shared/indianStates';
 import type {
   BusinessProfile,
@@ -946,6 +947,19 @@ export function CustomerSettingsPage() {
                   }
                   className="font-mono"
                 />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    defaultChecked={getShowDueDateInEditor(session?.effectiveUser.uid)}
+                    onChange={(e) =>
+                      setShowDueDateInEditor(session?.effectiveUser.uid, e.target.checked)
+                    }
+                    className="h-4 w-4 accent-[#F57C00]"
+                  />
+                  Show Due Date field in Invoice Editor
+                </label>
               </div>
             </div>
 

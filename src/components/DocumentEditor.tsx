@@ -17,6 +17,8 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Pencil,
+  Lock,
+  Unlock,
   Plus,
   Search,
   Trash2,
@@ -46,6 +48,7 @@ import {
 } from '../lib/api';
 import { generateDocumentPdf } from '../lib/pdfGenerator';
 import { formatDate, processLogoFile } from '../lib/utils';
+import { getLockedInvoiceDate, getShowDueDateInEditor, setLockedInvoiceDate } from '../lib/dateLock';
 import { computeDocumentTotals, formatINR } from '../shared/gstCalculator';
 import { INDIAN_STATES, getStateFromGstin } from '../shared/indianStates';
 import type {
@@ -238,8 +241,10 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
     () =>
       initialHydrated?.inv?.invoiceDate ||
       initialHydrated?.quo?.quotationDate ||
+      (!editId ? getLockedInvoiceDate(tenantUid) : null) ||
       today
   );
+  const [dateLocked, setDateLocked] = React.useState(() => Boolean(getLockedInvoiceDate(tenantUid)));
   const [dueDate, setDueDate] = React.useState(
     () =>
       initialHydrated?.inv?.dueDate ||
@@ -1170,6 +1175,8 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
     try {
       const payload = {
         customerId,
+        invoiceNumber: docType === 'invoice' ? existingDocNumber.trim() || undefined : undefined,
+        quotationNumber: docType === 'quotation' ? existingDocNumber.trim() || undefined : undefined,
         invoiceDate: docType === 'invoice' ? docDate : undefined,
         dueDate: docType === 'invoice' ? dueDate : undefined,
         quotationDate: docType === 'quotation' ? docDate : undefined,
@@ -2014,8 +2021,19 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
               )}
             </Card>
 
-            {/* Quick Date Bar above Line Items */}
+            {/* Quick Date & Invoice # Bar above Line Items */}
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <Label className="text-xs whitespace-nowrap">
+                  {docType === 'invoice' ? 'Invoice #' : 'Quotation #'}
+                </Label>
+                <Input
+                  value={existingDocNumber}
+                  onChange={(e) => setExistingDocNumber(e.target.value)}
+                  placeholder="Auto"
+                  className="h-8 text-xs font-mono w-32"
+                />
+              </div>
               <div className="flex items-center gap-2">
                 <Label className="text-xs whitespace-nowrap">
                   {docType === 'invoice' ? 'Invoice Date' : 'Quotation Date'}
@@ -2023,21 +2041,41 @@ export function DocumentEditor({ docType, editId, navigate }: DocumentEditorProp
                 <Input
                   type="date"
                   value={docDate}
-                  onChange={(e) => setDocDate(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setDocDate(next);
+                    if (dateLocked) setLockedInvoiceDate(tenantUid, next);
+                  }}
                   className="h-8 text-xs w-auto"
                 />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={dateLocked ? 'default' : 'outline'}
+                  className={`h-8 px-2 text-xs ${dateLocked ? 'bg-amber-600 hover:bg-amber-700 text-white' : ''}`}
+                  onClick={() => {
+                    const next = !dateLocked;
+                    setDateLocked(next);
+                    setLockedInvoiceDate(tenantUid, next ? docDate : null);
+                  }}
+                  title={dateLocked ? 'Date is locked for new invoices (click to unlock)' : 'Lock this date for all new invoices'}
+                >
+                  {dateLocked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                </Button>
               </div>
-              <div className="flex items-center gap-2">
-                <Label className="text-xs whitespace-nowrap">
-                  {docType === 'invoice' ? 'Due Date' : 'Valid Until'}
-                </Label>
-                <Input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="h-8 text-xs w-auto"
-                />
-              </div>
+              {getShowDueDateInEditor(tenantUid) && (
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs whitespace-nowrap">
+                    {docType === 'invoice' ? 'Due Date' : 'Valid Until'}
+                  </Label>
+                  <Input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="h-8 text-xs w-auto"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Line Items Table (Desktop) + Card Builder (Mobile) */}
